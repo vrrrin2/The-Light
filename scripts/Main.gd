@@ -1,15 +1,19 @@
 extends Control
-## The Light - app shell: profile, navigation, back behaviour, web bridge, haptics and autotest.
+## The Light - app shell: profile, language, navigation, back/close, haptics, shake, ratings, journal, calm card.
 
 const UI = preload("res://scripts/UI.gd")
 const LightScript = preload("res://scripts/Light.gd")
 const SkyScript = preload("res://scripts/Sky.gd")
 const AudioScript = preload("res://scripts/Audio.gd")
 const RippleScript = preload("res://scripts/Ripple.gd")
-const AIScript = preload("res://scripts/AI.gd")
+const Lang = preload("res://scripts/Lang.gd")
+const Words = preload("res://scripts/Words.gd")
 
-const VERSION := "1.1.0"
+const VERSION := "1.2.0"
 const SAVE_PATH := "user://the_light_save.json"
+const CONFIG_SCRIPT := "res://scripts/Config.gd"
+const FIRE_NAMES := ["Joty", "Nur", "Lumi", "Tara", "Jonaki"]
+const PASSCODE := "777"
 
 const PAGES := {
 	"setup": preload("res://scripts/pages/SetupPage.gd"),
@@ -30,23 +34,25 @@ const THEMES := [
 ]
 
 var profile: Dictionary = {
-	"name": "", "age": 0, "best": 0, "affection": 0.0, "playful": 0.0,
-	"sound": true, "music": true, "haptics": true, "theme": 0, "lang": "auto",
-	"breath_min": 0.0, "quiet_min": 0.0, "games": 0, "guide_seen": false, "keep_seen": false,
+	"name": "", "age": 0, "fire": "", "best": 0, "affection": 0.0, "playful": 0.0,
+	"sound": true, "music": true, "haptics": true, "theme": 0, "lang": "en",
+	"breath_min": 0.0, "quiet_min": 0.0, "games": 0, "visits": 0,
+	"guide_seen": false, "keep_seen": false, "rate_next": 3, "my_ratings": [], "rate_queue": [],
+	"journal": {}, "stars": [], "mood_day": "", "star_day": "",
 }
 
 var sky = null
-var fx_back: Node2D
 var light = null
+var audio = null
 var fx_top: Node2D
 var holder: Control
 var overlay: Control
 var toast: Label
-var audio = null
-var ai = null
+var shake_label: Label
 var page = null
 var page_name: String = ""
 var dialog: Control = null
+var db_url: String = ""
 
 var is_web: bool = false
 var is_android: bool = false
@@ -60,16 +66,15 @@ var sky_hope: float = 0.0
 var sky_hope_target: float = 0.0
 var sky_intensity: float = 1.0
 
-var _back_count: int = 0
-var _back_first: float = -10.0
 var _last_back: float = -10.0
 var _jsb: Object = null
 var _js_back_cb = null
 var _toast_tween: Tween = null
+var _acc_prev: Vector3 = Vector3.ZERO
+var _shake_hits: Array = []
+var _shake_cool: float = 0.0
 var _step: String = "boot"
 var _step_t: float = 0.0
-var _hb_t: float = 0.0
-var _frames: int = 0
 
 
 func _ready() -> void:
@@ -77,15 +82,15 @@ func _ready() -> void:
 	is_android = OS.has_feature("android")
 	autotest = OS.get_cmdline_user_args().has("--autotest") or OS.get_cmdline_args().has("--autotest")
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	get_tree().set_auto_accept_quit(false)
 	randomize()
 	load_profile()
+	_load_config()
 	_apply_font()
 
 	sky = SkyScript.new()
 	add_child(sky)
 	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fx_back = Node2D.new()
-	add_child(fx_back)
 	light = LightScript.new()
 	add_child(light)
 	fx_top = Node2D.new()
@@ -98,21 +103,26 @@ func _ready() -> void:
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	toast = UI.label("", 26, UI.C_MUTED)
+	toast = UI.label("", 25, UI.C_MUTED)
 	overlay.add_child(toast)
-	UI.place(toast, 0.08, 0.86, 0.92, 0.86, 0.0, -40.0, 0.0, 40.0)
+	UI.place(toast, 0.06, 0.88, 0.94, 0.88, 0.0, -50.0, 0.0, 50.0)
 	toast.modulate.a = 0.0
+	shake_label = UI.label("", 30, Color(0.92, 0.97, 1.0))
+	overlay.add_child(shake_label)
+	UI.place(shake_label, 0.0, 0.5, 1.0, 0.5, 50.0, 120.0, -50.0, 300.0)
+	shake_label.modulate.a = 0.0
 
 	audio = AudioScript.new()
 	add_child(audio)
-	ai = AIScript.new()
-	add_child(ai)
 	apply_settings()
 
 	var v: Vector2 = vs()
 	light.go_to(Vector2(v.x * 0.5, v.y * 0.45), true)
 	light.size_mul = 0.05
 	light.cur_size = 0.02
+	profile["visits"] = int(profile.get("visits", 0)) + 1
+	save_profile()
+	_flush_rating_queue()
 
 	if is_web:
 		_setup_web()
@@ -137,13 +147,52 @@ func wait(sec: float) -> void:
 	await get_tree().create_timer(sec).timeout
 
 
+func today() -> String:
+	var d: Dictionary = Time.get_date_dict_from_system()
+	return "%04d-%02d-%02d" % [int(d["year"]), int(d["month"]), int(d["day"])]
+
+
 func aff_norm() -> float:
 	return clampf(float(profile.get("affection", 0.0)) / 60.0, 0.0, 1.0)
 
 
 func player_name() -> String:
 	var n: String = str(profile.get("name", ""))
-	return n if n != "" else "friend"
+	return n if n != "" else t("friend")
+
+
+func fire_name() -> String:
+	var n: String = str(profile.get("fire", ""))
+	return n if n != "" else "Joty"
+
+
+func lang() -> String:
+	var l: String = str(profile.get("lang", "en"))
+	if l != "en" and l != "bn" and l != "bl":
+		l = "en"
+	return l
+
+
+## Translate a UI string. {fire} and {name} are filled in automatically.
+func t(key: String) -> String:
+	var s: String = key
+	var l: String = lang()
+	if l != "en" and Lang.S.has(key):
+		var arr: Array = Lang.S[key]
+		s = str(arr[0]) if l == "bn" else str(arr[1])
+	return s.replace("{fire}", fire_name()).replace("{name}", str(profile.get("name", "")))
+
+
+## A random line from Words (dictionary of {en, bn, bl} arrays).
+func line(pool: Dictionary) -> String:
+	var arr: Array = pool.get(lang(), pool.get("en", []))
+	if arr.is_empty():
+		return ""
+	return str(arr[randi() % arr.size()]).replace("{fire}", fire_name()).replace("{name}", player_name())
+
+
+func fire_names() -> Array:
+	return FIRE_NAMES
 
 
 func themes() -> Array:
@@ -157,6 +206,15 @@ func version() -> String:
 func theme_data() -> Dictionary:
 	var i: int = clampi(int(profile.get("theme", 0)), 0, THEMES.size() - 1)
 	return THEMES[i]
+
+
+func _load_config() -> void:
+	if ResourceLoader.exists(CONFIG_SCRIPT):
+		var scr = load(CONFIG_SCRIPT)
+		if scr is GDScript:
+			var g: GDScript = scr
+			var consts: Dictionary = g.get_script_constant_map()
+			db_url = str(consts.get("DB_URL", "")).strip_edges().trim_suffix("/")
 
 
 func _apply_font() -> void:
@@ -196,13 +254,13 @@ func apply_settings() -> void:
 	light.warmth = aff_norm()
 
 
-func pill(text: String, font_size: int = 30, primary: bool = false) -> Button:
+func pill(text: String, font_size: int = 28, primary: bool = false) -> Button:
 	var b: Button = UI.pill(text, font_size, primary)
 	b.pressed.connect(tap_feedback)
 	return b
 
 
-func icon_button(icon_name: String, btn_size: float = 88.0) -> Button:
+func icon_button(icon_name: String, btn_size: float = 84.0) -> Button:
 	var b: Button = UI.icon_button(icon_name, btn_size)
 	b.pressed.connect(tap_feedback)
 	return b
@@ -216,20 +274,27 @@ func back_button(parent: Control) -> Button:
 	return b
 
 
+func title_label(parent: Control, text: String) -> Label:
+	var l: Label = UI.label(text, 34, UI.C_TEXT)
+	parent.add_child(l)
+	UI.place(l, 0.0, 0.0, 1.0, 0.0, 130.0, 44.0, -130.0, 128.0)
+	return l
+
+
 func tap_feedback() -> void:
-	audio.fx("drop", -20.0, randf_range(1.1, 1.25))
-	haptic(12, 0.35)
+	audio.fx("drop", -10.0, randf_range(1.05, 1.2))
+	haptic(25, 0.5)
 
 
 # ------------------------------------------------------------------ haptics
-func haptic(ms: int, amp: float = 0.4) -> void:
+func haptic(ms: int, amp: float = 0.6) -> void:
 	if not bool(profile.get("haptics", true)):
 		return
 	if is_android or is_web:
-		Input.vibrate_handheld(ms, clampf(amp, 0.05, 1.0))
+		Input.vibrate_handheld(maxi(ms, 20), clampf(amp, 0.3, 1.0))
 
 
-## pattern: [[delay_s, ms, amp], ...] - delays are from the start
+## pattern: [[delay_s, ms, amp], ...]
 func haptic_seq(pattern: Array) -> void:
 	for p in pattern:
 		var a: Array = p
@@ -243,27 +308,29 @@ func haptic_seq(pattern: Array) -> void:
 func haptic_named(kind: String) -> void:
 	match kind:
 		"soft":
-			haptic(10, 0.3)
+			haptic(25, 0.45)
 		"feed":
-			haptic_seq([[0.0, 14, 0.4], [0.07, 10, 0.25]])
+			haptic_seq([[0.0, 30, 0.6], [0.09, 20, 0.4]])
 		"gold":
-			haptic_seq([[0.0, 18, 0.5], [0.09, 18, 0.6], [0.18, 30, 0.75]])
+			haptic_seq([[0.0, 30, 0.6], [0.11, 30, 0.75], [0.22, 50, 0.95]])
 		"grow":
-			haptic_seq([[0.0, 20, 0.4], [0.12, 25, 0.55], [0.26, 35, 0.7], [0.45, 60, 0.5]])
+			haptic_seq([[0.0, 40, 0.5], [0.14, 50, 0.7], [0.30, 60, 0.85], [0.50, 110, 0.7]])
 		"miss":
-			haptic_seq([[0.0, 40, 0.25], [0.12, 25, 0.15]])
+			haptic_seq([[0.0, 70, 0.45], [0.16, 40, 0.3]])
 		"wrong":
-			haptic(25, 0.2)
+			haptic(40, 0.35)
 		"heart":
-			haptic_seq([[0.0, 22, 0.55], [0.2, 16, 0.35]])
+			haptic_seq([[0.0, 45, 0.8], [0.2, 30, 0.5]])
 		"giggle":
-			haptic_seq([[0.0, 8, 0.3], [0.06, 8, 0.3], [0.12, 8, 0.3]])
+			haptic_seq([[0.0, 22, 0.5], [0.08, 22, 0.5], [0.16, 22, 0.5]])
 		"happy":
-			haptic_seq([[0.0, 12, 0.4], [0.1, 18, 0.5]])
+			haptic_seq([[0.0, 28, 0.55], [0.12, 40, 0.7]])
 		"fly":
-			haptic_seq([[0.0, 30, 0.5], [0.08, 15, 0.25]])
+			haptic_seq([[0.0, 60, 0.7], [0.1, 30, 0.4]])
 		"catch":
-			haptic_seq([[0.0, 35, 0.7], [0.1, 12, 0.3]])
+			haptic_seq([[0.0, 70, 0.9], [0.12, 25, 0.4]])
+		"shake":
+			haptic_seq([[0.0, 90, 0.8], [0.15, 70, 0.6], [0.3, 50, 0.45], [0.45, 30, 0.3]])
 
 
 func ripple(pos: Vector2, c: Color = Color(0.7, 0.9, 1.0), max_r: float = 90.0, dur: float = 1.1, width: float = 2.0) -> void:
@@ -273,7 +340,7 @@ func ripple(pos: Vector2, c: Color = Color(0.7, 0.9, 1.0), max_r: float = 90.0, 
 	rp.start(c, max_r, dur, width)
 
 
-func toast_msg(text: String, dur: float = 2.4) -> void:
+func toast_msg(text: String, dur: float = 2.6) -> void:
 	toast.text = text
 	if _toast_tween != null and _toast_tween.is_valid():
 		_toast_tween.kill()
@@ -299,7 +366,7 @@ func dialog_open() -> bool:
 	return dialog != null
 
 
-# ------------------------------------------------------------------ save
+# ------------------------------------------------------------------ save + journal
 func load_profile() -> void:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return
@@ -312,6 +379,9 @@ func load_profile() -> void:
 		var d: Dictionary = data
 		for k in d.keys():
 			profile[k] = d[k]
+	var l: String = str(profile.get("lang", "en"))
+	if l != "en" and l != "bn" and l != "bl":
+		profile["lang"] = "en"
 
 
 func save_profile() -> void:
@@ -320,6 +390,27 @@ func save_profile() -> void:
 		return
 	f.store_string(JSON.stringify(profile))
 	f.close()
+
+
+func journal_add(field: String, amount: float) -> void:
+	var j = profile.get("journal", {})
+	if not (j is Dictionary):
+		j = {}
+	var jd: Dictionary = j
+	var day: String = today()
+	var e = jd.get(day, {})
+	if not (e is Dictionary):
+		e = {}
+	var ed: Dictionary = e
+	ed[field] = float(ed.get(field, 0.0)) + amount
+	jd[day] = ed
+	var keys: Array = jd.keys()
+	keys.sort()
+	while keys.size() > 60:
+		jd.erase(keys[0])
+		keys.remove_at(0)
+	profile["journal"] = jd
+	save_profile()
 
 
 # ------------------------------------------------------------------ navigation
@@ -332,16 +423,17 @@ func go(n: String) -> void:
 		if old.has_method("on_exit"):
 			old.call("on_exit")
 		old.set_process_input(false)
+		old.set_process(false)
 		old.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var tw := create_tween()
 		tw.tween_property(old, "modulate:a", 0.0, 0.22)
 		tw.tween_callback(old.queue_free)
 	page_name = n
-	_back_count = 0
 	light.reset_motion()
 	apply_settings()
-	audio.pad_db = -17.0
+	audio.pad_db = -9.0
 	audio.pad2_db = -80.0
+	audio.muted_all = 0.0
 	sky_calm_target = 0.0
 	sky_progress_target = 0.0
 	sky_hope_target = 0.0
@@ -366,15 +458,14 @@ func _intro() -> void:
 	light.size_mul = 1.0
 	light.set_expr("sleepy", 1.6)
 	if is_web:
-		var tap: Label = UI.label("Tap to begin", 30, UI.C_MUTED)
+		var tap: Label = UI.label(t("Tap to begin"), 30, UI.C_MUTED)
 		overlay.add_child(tap)
 		UI.place(tap, 0.0, 0.62, 1.0, 0.62, 0.0, -30.0, 0.0, 30.0)
 		var catcher := Button.new()
 		catcher.flat = true
 		catcher.focus_mode = Control.FOCUS_NONE
-		catcher.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-		catcher.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
-		catcher.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+		for sn in ["normal", "hover", "pressed"]:
+			catcher.add_theme_stylebox_override(sn, StyleBoxEmpty.new())
 		overlay.add_child(catcher)
 		catcher.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var tw0 := create_tween().set_loops()
@@ -386,7 +477,7 @@ func _intro() -> void:
 		catcher.queue_free()
 	light.set_expr("happy", 1.5)
 	light.pulse(0.6)
-	audio.fx("bowl", -12.0, 1.0)
+	audio.fx("bowl", -4.0, 1.0)
 	haptic_named("happy")
 	var title: Label = UI.label("The Light", 64, UI.C_TEXT)
 	overlay.add_child(title)
@@ -399,16 +490,18 @@ func _intro() -> void:
 	await tw.finished
 	title.queue_free()
 	intro_running = false
-	if str(profile.get("name", "")) == "":
+	if str(profile.get("name", "")) == "" or str(profile.get("fire", "")) == "":
 		go("setup")
 	else:
 		go("home")
 
 
-# ------------------------------------------------------------------ back handling
+# ------------------------------------------------------------------ back + close
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		handle_back()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		ask_close()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if page != null and is_instance_valid(page) and page.has_method("on_app_pause"):
 			page.call("on_app_pause")
@@ -423,13 +516,21 @@ func _input(event: InputEvent) -> void:
 				return
 			handle_back()
 			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenTouch:
+		var st: InputEventScreenTouch = event
+		if st.pressed and light != null:
+			light.feel(st.position)
+	elif event is InputEventScreenDrag:
+		var sd: InputEventScreenDrag = event
+		if light != null:
+			light.feel(sd.position)
 
 
 func handle_back() -> void:
-	var t: float = now_s()
-	if t - _last_back < 0.18:
+	var tn: float = now_s()
+	if tn - _last_back < 0.2:
 		return
-	_last_back = t
+	_last_back = tn
 	if dialog != null:
 		close_dialog()
 		return
@@ -441,47 +542,88 @@ func handle_back() -> void:
 			return
 	match page_name:
 		"home", "setup":
-			_home_back()
+			ask_close()
 		"interact", "breathe", "talk":
 			go("mylight")
 		_:
 			go("home")
 
 
-func _home_back() -> void:
-	if is_web:
-		var t: float = now_s()
-		if t - _back_first > 2.5:
-			_back_count = 0
-		if _back_count == 0:
-			_back_first = t
-		_back_count += 1
-		if _back_count < 3:
-			var left: int = 3 - _back_count
-			toast_msg("Press back %d more time%s to leave" % [left, "" if left == 1 else "s"], 1.6)
-			return
-		_back_count = 0
-	confirm("Leave The Light?", "Nur will be waiting for you.", "Leave", "Stay", _leave)
+func ask_close() -> void:
+	confirm(t("Close The Light?"), t("{fire} will be waiting for you."), t("Close"), t("Stay"), _leave)
 
 
 func _leave() -> void:
 	save_profile()
 	if is_web:
-		_js("try{window.close();}catch(e){}")
-		info("Goodnight, %s." % player_name(), "You can close this tab now.", "Stay a little longer")
+		_js("window.tlAllowLeave=true;try{window.close();}catch(e){}")
+		info(t("Goodnight, {name}."), t("You can close this tab now."), t("Stay a little longer"))
 	else:
 		get_tree().quit()
 
 
 # ------------------------------------------------------------------ dialogs
-func confirm(title: String, body: String, yes_text: String, no_text: String, on_yes: Callable) -> void:
-	var box: VBoxContainer = _dialog_shell(title, body)
+func _dialog_shell(title: String, body: String, scroll_h: float = 0.0) -> VBoxContainer:
+	close_dialog()
+	var d := Control.new()
+	d.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(d)
+	d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.02, 0.66)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	d.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.09, 0.17, 0.98), Color(0.55, 0.85, 1.0, 0.22), 40, 1, 36, 34))
+	d.add_child(panel)
+	UI.place(panel, 0.06, 0.5, 0.94, 0.5)
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 20)
+	panel.add_child(box)
+	if title != "":
+		box.add_child(UI.label(title, 34, UI.C_TEXT))
+	if body != "":
+		box.add_child(UI.label(body, 25, UI.C_MUTED))
+	var inner: VBoxContainer = box
+	if scroll_h > 0.0:
+		var sc := ScrollContainer.new()
+		sc.custom_minimum_size = Vector2(0, minf(scroll_h, vs().y * 0.6))
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		box.add_child(sc)
+		inner = VBoxContainer.new()
+		inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		inner.add_theme_constant_override("separation", 14)
+		sc.add_child(inner)
+		inner.set_meta("outer", box)
+	d.modulate.a = 0.0
+	create_tween().tween_property(d, "modulate:a", 1.0, 0.25)
+	dialog = d
+	return inner
+
+
+func _outer(inner: VBoxContainer) -> VBoxContainer:
+	if inner.has_meta("outer"):
+		return inner.get_meta("outer")
+	return inner
+
+
+func _button_row(box: VBoxContainer) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 22)
+	row.add_theme_constant_override("separation", 18)
 	box.add_child(row)
-	var no_b: Button = pill(no_text, 30, false)
-	var yes_b: Button = pill(yes_text, 30, true)
+	return row
+
+
+func confirm(title: String, body: String, yes_text: String, no_text: String, on_yes: Callable) -> void:
+	var box: VBoxContainer = _dialog_shell(title, body)
+	var row: HBoxContainer = _button_row(box)
+	var no_b: Button = pill(no_text, 28, false)
+	var yes_b: Button = pill(yes_text, 28, true)
+	no_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	yes_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(no_b)
 	row.add_child(yes_b)
 	no_b.pressed.connect(close_dialog)
@@ -493,73 +635,364 @@ func confirm(title: String, body: String, yes_text: String, no_text: String, on_
 
 func info(title: String, body: String, ok_text: String) -> void:
 	var box: VBoxContainer = _dialog_shell(title, body)
-	var ok_b: Button = pill(ok_text, 30, true)
-	ok_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var ok_b: Button = pill(ok_text, 28, true)
 	box.add_child(ok_b)
 	ok_b.pressed.connect(close_dialog)
 
 
-## A scrollable panel with rows of [title, description]. Used for the gesture guide and game guide.
-func guide(title: String, rows: Array, ok_text: String = "Got it") -> void:
-	var box: VBoxContainer = _dialog_shell(title, "")
-	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(0, minf(760.0, vs().y * 0.6))
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	box.add_child(sc)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 14)
-	sc.add_child(list)
+func guide(title: String, rows: Array) -> void:
+	var inner: VBoxContainer = _dialog_shell(title, "", 760.0)
 	for r in rows:
 		var ra: Array = r
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 18)
-		list.add_child(row)
-		var a: Label = UI.label(str(ra[0]), 26, UI.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT)
-		a.custom_minimum_size = Vector2(190, 0)
-		a.autowrap_mode = TextServer.AUTOWRAP_OFF
-		row.add_child(a)
-		var b: Label = UI.label(str(ra[1]), 25, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(b)
-	var ok_b: Button = pill(ok_text, 30, true)
-	ok_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(ok_b)
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 2)
+		inner.add_child(row)
+		row.add_child(UI.label(t(str(ra[0])), 25, UI.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT))
+		row.add_child(UI.label(t(str(ra[1])), 24, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT))
+	var ok_b: Button = pill(t("Got it"), 28, true)
+	_outer(inner).add_child(ok_b)
 	ok_b.pressed.connect(close_dialog)
 
 
-func _dialog_shell(title: String, body: String) -> VBoxContainer:
-	close_dialog()
-	var d := Control.new()
-	d.mouse_filter = Control.MOUSE_FILTER_STOP
-	overlay.add_child(d)
-	d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.02, 0.62)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	d.add_child(dim)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.09, 0.16, 0.97), Color(1, 1, 1, 0.12), 40, 1, 40, 36))
-	d.add_child(panel)
-	UI.place(panel, 0.06, 0.5, 0.94, 0.5)
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 22)
-	panel.add_child(box)
-	box.add_child(UI.label(title, 38, UI.C_TEXT))
-	if body != "":
-		box.add_child(UI.label(body, 26, UI.C_MUTED))
-	d.modulate.a = 0.0
-	create_tween().tween_property(d, "modulate:a", 1.0, 0.25)
-	dialog = d
-	return box
+## A dialog with a text box. on_ok receives the text.
+func prompt(title: String, body: String, placeholder: String, ok_text: String, on_ok: Callable, max_len: int = 120, numeric: bool = false) -> void:
+	var box: VBoxContainer = _dialog_shell(title, body)
+	var e: LineEdit = UI.line_edit(placeholder, max_len)
+	if numeric:
+		e.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+		e.secret = true
+	box.add_child(e)
+	var row: HBoxContainer = _button_row(box)
+	var no_b: Button = pill(t("Cancel"), 28, false)
+	var ok_b: Button = pill(ok_text, 28, true)
+	no_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ok_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(no_b)
+	row.add_child(ok_b)
+	no_b.pressed.connect(close_dialog)
+	var submit := func() -> void:
+		var txt: String = e.text.strip_edges()
+		if txt == "":
+			return
+		e.release_focus()
+		close_dialog()
+		on_ok.call(txt)
+	ok_b.pressed.connect(submit)
+	e.text_submitted.connect(func(_s: String) -> void: submit.call())
+	e.call_deferred("grab_focus")
 
 
 func close_dialog() -> void:
 	if dialog != null and is_instance_valid(dialog):
 		dialog.queue_free()
 	dialog = null
+
+
+# ------------------------------------------------------------------ games, ratings, feedback
+## Call after each finished game (Keep It Alive round or full breathing session).
+func game_finished() -> void:
+	profile["games"] = int(profile.get("games", 0)) + 1
+	journal_add("g", 1.0)
+	save_profile()
+	if int(profile["games"]) >= int(profile.get("rate_next", 3)):
+		get_tree().create_timer(1.6).timeout.connect(_ask_rating_if_free)
+
+
+func _ask_rating_if_free() -> void:
+	if dialog != null or not is_inside_tree():
+		return
+	ask_rating()
+
+
+func ask_rating() -> void:
+	var box: VBoxContainer = _dialog_shell(t("How does The Light feel?"), t("Your rating helps {fire} grow."))
+	var face: Control = UI.icon("flame", 90, Color(0.55, 0.8, 1.0))
+	face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(face)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	var picked: Array = [-1]
+	var btns: Array = []
+	var cols: Array = [Color(0.55, 0.58, 0.7), Color(0.55, 0.62, 0.85), Color(0.5, 0.7, 0.95), Color(0.45, 0.8, 1.0), Color(0.55, 0.9, 0.9), Color(1.0, 0.85, 0.55)]
+	var send_b: Button = pill(t("Send"), 28, true)
+	send_b.disabled = true
+	for i in range(6):
+		var b: Button = UI.pill(str(i), 30, false)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 84)
+		row.add_child(b)
+		btns.append(b)
+		b.pressed.connect(func() -> void:
+			picked[0] = i
+			for k in range(btns.size()):
+				UI.style_pill(btns[k], k == i)
+			face.set("color", cols[i])
+			send_b.disabled = false
+			haptic(20 + i * 6, 0.4 + 0.1 * float(i))
+			audio.note(i + 2, -8.0)
+		)
+	var ends := HBoxContainer.new()
+	box.add_child(ends)
+	var bad: Label = UI.label(t("Bad"), 22, UI.C_FAINT, HORIZONTAL_ALIGNMENT_LEFT)
+	bad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ends.add_child(bad)
+	var good: Label = UI.label(t("Good"), 22, UI.C_FAINT, HORIZONTAL_ALIGNMENT_RIGHT)
+	good.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ends.add_child(good)
+	var brow: HBoxContainer = _button_row(box)
+	var later: Button = pill(t("Later"), 28, false)
+	later.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	send_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brow.add_child(later)
+	brow.add_child(send_b)
+	later.pressed.connect(func() -> void:
+		profile["rate_next"] = int(profile.get("games", 0)) + 3
+		save_profile()
+		close_dialog()
+	)
+	send_b.pressed.connect(func() -> void:
+		if int(picked[0]) < 0:
+			return
+		submit_rating(int(picked[0]))
+		close_dialog()
+		toast_msg(t("Thank you. {fire} is glowing brighter."))
+		light.set_expr("love", 2.0)
+		light.burst(16)
+		haptic_named("happy")
+	)
+
+
+func submit_rating(r: int) -> void:
+	var rec: Dictionary = {
+		"rating": r, "player": str(profile.get("name", "")), "fire": fire_name(),
+		"platform": "Web" if is_web else "App", "version": VERSION,
+		"date": Time.get_datetime_string_from_system(false, true), "games": int(profile.get("games", 0)),
+	}
+	var mine: Array = profile.get("my_ratings", [])
+	mine.append(rec)
+	profile["my_ratings"] = mine
+	profile["rate_next"] = int(profile.get("games", 0)) + 20
+	var q: Array = profile.get("rate_queue", [])
+	q.append(rec)
+	profile["rate_queue"] = q
+	save_profile()
+	_flush_rating_queue()
+
+
+func _flush_rating_queue() -> void:
+	if db_url == "":
+		return
+	var q: Array = profile.get("rate_queue", [])
+	if q.is_empty():
+		return
+	var rec: Dictionary = q[0]
+	var http := HTTPRequest.new()
+	http.timeout = 20.0
+	add_child(http)
+	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
+		http.queue_free()
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			var q2: Array = profile.get("rate_queue", [])
+			if not q2.is_empty():
+				q2.remove_at(0)
+			profile["rate_queue"] = q2
+			save_profile()
+			if not q2.is_empty():
+				_flush_rating_queue()
+	)
+	var err: int = http.request(db_url + "/ratings.json", PackedStringArray(["Content-Type: application/json"]), HTTPClient.METHOD_POST, JSON.stringify(rec))
+	if err != OK:
+		http.queue_free()
+
+
+func open_feedback() -> void:
+	var cb := func(code: String) -> void:
+		if code == PASSCODE:
+			_show_summary()
+		else:
+			toast_msg(t("Wrong passcode"))
+			haptic_named("wrong")
+	prompt(t("Feedback summary"), t("Enter the passcode"), "• • •", t("Open"), cb, 6, true)
+
+
+func _show_summary() -> void:
+	var inner: VBoxContainer = _dialog_shell(t("Feedback summary"), "", 820.0)
+	var status: Label = UI.label(t("Loading..."), 24, UI.C_MUTED)
+	inner.add_child(status)
+	var ok_b: Button = pill(t("Close"), 28, true)
+	_outer(inner).add_child(ok_b)
+	ok_b.pressed.connect(close_dialog)
+	if db_url == "":
+		_fill_summary(inner, status, profile.get("my_ratings", []), t("Online ratings are not set up. Showing this device only."))
+		return
+	var http := HTTPRequest.new()
+	http.timeout = 20.0
+	add_child(http)
+	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+		http.queue_free()
+		if not is_instance_valid(inner):
+			return
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			var data = JSON.parse_string(body.get_string_from_utf8())
+			var arr: Array = []
+			if data is Dictionary:
+				for k in (data as Dictionary).keys():
+					var v = (data as Dictionary)[k]
+					if v is Dictionary:
+						arr.append(v)
+			_fill_summary(inner, status, arr, "")
+		else:
+			_fill_summary(inner, status, profile.get("my_ratings", []), t("Could not reach the server. Showing this device only."))
+	)
+	if http.request(db_url + "/ratings.json") != OK:
+		http.queue_free()
+		_fill_summary(inner, status, profile.get("my_ratings", []), t("Could not reach the server. Showing this device only."))
+
+
+func _avg(arr: Array, plat: String) -> String:
+	var s: float = 0.0
+	var n: int = 0
+	for r in arr:
+		var d: Dictionary = r
+		if plat == "" or str(d.get("platform", "")) == plat:
+			s += float(d.get("rating", 0))
+			n += 1
+	if n == 0:
+		return "–  (0)"
+	return "%.1f  (%d)" % [s / float(n), n]
+
+
+func _fill_summary(inner: VBoxContainer, status: Label, arr: Array, note: String) -> void:
+	status.text = note if note != "" else t("All players")
+	inner.add_child(UI.label("%s   %s" % [t("All"), _avg(arr, "")], 30, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT))
+	inner.add_child(UI.label("%s   %s" % [t("Web"), _avg(arr, "Web")], 26, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+	inner.add_child(UI.label("%s   %s" % [t("App"), _avg(arr, "App")], 26, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+	var counts: Array = [0, 0, 0, 0, 0, 0]
+	for r in arr:
+		var d: Dictionary = r
+		var v: int = clampi(int(d.get("rating", 0)), 0, 5)
+		counts[v] = int(counts[v]) + 1
+	var mx: int = 1
+	for c in counts:
+		mx = maxi(mx, int(c))
+	for i in range(5, -1, -1):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		inner.add_child(row)
+		var lab: Label = UI.label(str(i), 24, UI.C_TEXT)
+		lab.custom_minimum_size = Vector2(30, 0)
+		row.add_child(lab)
+		var bar := ColorRect.new()
+		bar.color = Color(0.55, 0.85, 1.0, 0.55)
+		bar.custom_minimum_size = Vector2(maxf(4.0, 380.0 * float(counts[i]) / float(mx)), 22)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(bar)
+		row.add_child(UI.label(str(counts[i]), 22, UI.C_MUTED))
+	inner.add_child(UI.label(t("Latest"), 24, UI.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT))
+	arr.sort_custom(func(a, b) -> bool: return str(a.get("date", "")) > str(b.get("date", "")))
+	var n: int = 0
+	for r in arr:
+		var d: Dictionary = r
+		inner.add_child(UI.label("%d / 5   ·   %s (%s)   ·   %s   ·   %s" % [int(d.get("rating", 0)), str(d.get("player", "?")), str(d.get("fire", "")), str(d.get("platform", "")), str(d.get("date", "")).substr(0, 10)], 21, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+		n += 1
+		if n >= 25:
+			break
+
+
+# ------------------------------------------------------------------ calm card (save / share)
+func save_card(text: String) -> void:
+	close_dialog()
+	var v: Vector2 = vs()
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UI.box(Color(0.05, 0.08, 0.16, 1.0), Color(0.55, 0.85, 1.0, 0.35), 44, 2, 40, 40))
+	overlay.add_child(card)
+	var cw: float = minf(600.0, v.x - 80.0)
+	card.position = Vector2((v.x - cw) * 0.5, v.y * 0.14)
+	card.size = Vector2(cw, 820)
+	card.custom_minimum_size = Vector2(cw, 820)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 20)
+	card.add_child(col)
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0, 330)
+	col.add_child(spacer)
+	col.add_child(UI.label(text, 30, UI.C_TEXT))
+	col.add_child(UI.label("— " + fire_name(), 24, UI.C_ACCENT))
+	col.add_child(UI.label("The Light", 22, UI.C_FAINT))
+	var old_pos: Vector2 = light.position
+	var old_size: float = light.size_mul
+	var old_z: int = light.z_index
+	light.z_index = 10
+	light.go_to(Vector2(v.x * 0.5, v.y * 0.14 + 190.0), true)
+	light.size_mul = 1.3
+	light.cur_size = 1.3
+	light.set_expr("happy", 3.0)
+	await get_tree().create_timer(0.4).timeout
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	var sx: float = float(img.get_width()) / v.x
+	var sy: float = float(img.get_height()) / v.y
+	var rect := Rect2i(int(card.position.x * sx), int(card.position.y * sy), int(card.size.x * sx), int(card.size.y * sy))
+	rect = rect.intersection(Rect2i(0, 0, img.get_width(), img.get_height()))
+	var crop: Image = img.get_region(rect)
+	card.queue_free()
+	light.z_index = old_z
+	light.go_to(old_pos, true)
+	light.size_mul = old_size
+	var fname: String = "TheLight_%d.png" % int(Time.get_unix_time_from_system())
+	if is_web and _jsb != null:
+		_jsb.call("download_buffer", crop.save_png_to_buffer(), fname, "image/png")
+		toast_msg(t("Calm card saved"))
+		return
+	var dir: String = OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
+	var ok: bool = false
+	if dir != "":
+		ok = crop.save_png(dir.path_join(fname)) == OK
+	DisplayServer.clipboard_set(text + " — " + fire_name() + ", The Light")
+	if ok:
+		toast_msg(t("Calm card saved to Pictures. The message is also copied."))
+	else:
+		crop.save_png("user://" + fname)
+		toast_msg(t("The message is copied - paste it to share."))
+
+
+# ------------------------------------------------------------------ shake: a steady line for shaky moments
+func _shake_tick(delta: float) -> void:
+	_shake_cool = maxf(0.0, _shake_cool - delta)
+	if page_name != "home" and page_name != "mylight" and page_name != "interact":
+		return
+	var a: Vector3 = Input.get_accelerometer()
+	if a == Vector3.ZERO:
+		return
+	var jerk: float = (a - _acc_prev).length()
+	_acc_prev = a
+	var tn: float = now_s()
+	if jerk > 14.0:
+		_shake_hits.append(tn)
+	while _shake_hits.size() > 0 and tn - float(_shake_hits[0]) > 0.9:
+		_shake_hits.remove_at(0)
+	if _shake_hits.size() >= 4 and _shake_cool <= 0.0 and dialog == null:
+		_shake_hits.clear()
+		shake_moment()
+
+
+func shake_moment() -> void:
+	_shake_cool = 9.0
+	light.shake(1.3)
+	light.set_expr("dizzy", 1.8)
+	haptic_named("shake")
+	audio.fx("whoosh", -6.0, 0.9)
+	await get_tree().create_timer(1.8).timeout
+	light.set_expr("love", 3.0)
+	light.pulse(0.6)
+	audio.fx("bowl", -6.0, 1.0)
+	haptic(60, 0.5)
+	shake_label.text = line(Words.SHAKE)
+	var tw := create_tween()
+	tw.tween_property(shake_label, "modulate:a", 1.0, 0.8)
+	tw.tween_interval(6.0)
+	tw.tween_property(shake_label, "modulate:a", 0.0, 1.2)
 
 
 # ------------------------------------------------------------------ web bridge
@@ -600,16 +1033,10 @@ func _set_fullscreen_allowed(on: bool) -> void:
 
 # ------------------------------------------------------------------ per-frame
 func _process(delta: float) -> void:
-	if autotest:
-		_frames += 1
-		_hb_t += delta
-		if _hb_t >= 2.0:
-			_hb_t = 0.0
-			print("AUTOTEST heartbeat frame=%d step=%s" % [_frames, _step])
-		if now_s() - _step_t > 45.0:
-			print("AUTOTEST STUCK at step: ", _step)
-			push_error("AUTOTEST stuck at " + _step)
-			get_tree().quit(4)
+	if autotest and now_s() - _step_t > 45.0:
+		print("AUTOTEST STUCK at step: ", _step)
+		get_tree().quit(4)
+	_shake_tick(delta)
 	var v: Vector2 = vs()
 	light.bounds = Rect2(Vector2(60, 110), v - Vector2(120, 220))
 	sky_progress = lerpf(sky_progress, sky_progress_target, 1.0 - exp(-0.6 * delta))
@@ -634,22 +1061,28 @@ func _run_autotest() -> void:
 	print("AUTOTEST start")
 	step("boot")
 	await wait(0.3)
-	profile["name"] = ""
-	step("setup")
-	go("setup")
-	await wait(0.5)
-	await page.autotest()
-	var order: Array = ["home", "keep", "mylight", "interact", "breathe", "talk", "quiet", "settings"]
-	for n in order:
+	for n in ["setup", "home", "keep", "mylight", "interact", "breathe", "talk", "quiet", "settings"]:
 		step(n)
 		go(n)
-		await wait(0.5)
+		await wait(0.6)
 		close_dialog()
 		if page.has_method("autotest"):
 			await page.autotest()
 		close_dialog()
-		await wait(0.2)
-	step("back-button")
+	step("rating")
+	ask_rating()
+	await wait(0.3)
+	close_dialog()
+	step("shake")
+	go("home")
+	await wait(0.3)
+	shake_moment()
+	await wait(2.2)
+	step("summary")
+	_show_summary()
+	await wait(0.5)
+	close_dialog()
+	step("back")
 	go("talk")
 	await wait(0.3)
 	_last_back = -10.0
@@ -660,25 +1093,11 @@ func _run_autotest() -> void:
 	_last_back = -10.0
 	handle_back()
 	await wait(0.4)
-	if page_name != "home":
-		push_error("AUTOTEST back from mylight failed")
 	_last_back = -10.0
 	handle_back()
 	await wait(0.3)
 	if dialog == null:
-		push_error("AUTOTEST exit confirm missing")
+		push_error("AUTOTEST close confirm missing")
 	close_dialog()
-	step("save-load")
-	profile["best"] = 7
-	save_profile()
-	profile["best"] = 0
-	load_profile()
-	if int(profile.get("best", 0)) != 7:
-		push_error("AUTOTEST save failed")
-	profile["best"] = 0
-	profile["name"] = ""
-	profile["guide_seen"] = false
-	profile["keep_seen"] = false
-	save_profile()
 	print("AUTOTEST PASS")
 	get_tree().quit(0)

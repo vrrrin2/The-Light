@@ -27,13 +27,6 @@ func _draw() -> void:
 	var r: float = s * 0.40
 	var w: float = maxf(2.0, s * 0.055)
 	match icon:
-		"spark":
-			var pts := PackedVector2Array()
-			for i in range(9):
-				var a: float = -PI * 0.5 + TAU * float(i) / 8.0
-				var rr: float = r if i % 2 == 0 else r * 0.26
-				pts.append(c + Vector2(cos(a), sin(a)) * rr)
-			draw_polyline(pts, color, w, true)
 		"flame":
 			var fp := PackedVector2Array()
 			for i in range(33):
@@ -87,5 +80,29 @@ func _draw() -> void:
 			draw_arc(c + Vector2(0, -r * 0.25), r * 0.38, PI * 1.0, PI * 2.4, 24, color, w, true)
 			draw_line(c + Vector2(r * 0.05, r * 0.05), c + Vector2(0, r * 0.32), color, w, true)
 			draw_circle(c + Vector2(0, r * 0.62), w * 0.75, color)
+		"chart":
+			draw_line(c + Vector2(-r * 0.8, r * 0.8), c + Vector2(r * 0.8, r * 0.8), color, w, true)
+			draw_line(c + Vector2(-r * 0.5, r * 0.8), c + Vector2(-r * 0.5, r * 0.1), color, w * 1.6, true)
+			draw_line(c + Vector2(0, r * 0.8), c + Vector2(0, -r * 0.6), color, w * 1.6, true)
+			draw_line(c + Vector2(r * 0.5, r * 0.8), c + Vector2(r * 0.5, -r * 0.15), color, w * 1.6, true)
+		"lantern":
+			draw_line(c + Vector2(-r * 0.25, -r * 0.85), c + Vector2(r * 0.25, -r * 0.85), color, w, true)
+			draw_polyline(PackedVector2Array([c + Vector2(-r * 0.35, -r * 0.7), c + Vector2(-r * 0.55, r * 0.1), c + Vector2(-r * 0.35, r * 0.75), c + Vector2(r * 0.35, r * 0.75), c + Vector2(r * 0.55, r * 0.1), c + Vector2(r * 0.35, -r * 0.7), c + Vector2(-r * 0.35, -r * 0.7)]), color, w, true)
+			draw_circle(c + Vector2(0, r * 0.1), r * 0.14, color)
+		"star":
+			var sp := PackedVector2Array()
+			for i in range(11):
+				var a4: float = -PI * 0.5 + TAU * float(i) / 10.0
+				var rr: float = r if i % 2 == 0 else r * 0.42
+				sp.append(c + Vector2(cos(a4), sin(a4)) * rr)
+			draw_polyline(sp, color, w, true)
+		"sound":
+			draw_polyline(PackedVector2Array([c + Vector2(-r * 0.8, -r * 0.25), c + Vector2(-r * 0.4, -r * 0.25), c + Vector2(0, -r * 0.65), c + Vector2(0, r * 0.65), c + Vector2(-r * 0.4, r * 0.25), c + Vector2(-r * 0.8, r * 0.25), c + Vector2(-r * 0.8, -r * 0.25)]), color, w, true)
+			draw_arc(c + Vector2(r * 0.1, 0), r * 0.4, -0.8, 0.8, 12, color, w, true)
+			draw_arc(c + Vector2(r * 0.1, 0), r * 0.75, -0.8, 0.8, 16, color, w, true)
+		"card":
+			draw_rect(Rect2(c - Vector2(r * 0.7, r * 0.85), Vector2(r * 1.4, r * 1.7)), color, false, w)
+			draw_circle(c + Vector2(0, -r * 0.2), r * 0.22, color)
+			draw_line(c + Vector2(-r * 0.4, r * 0.4), c + Vector2(r * 0.4, r * 0.4), color, w, true)
 		_:
 			draw_arc(c, r, 0.0, TAU, 48, color, w, true)

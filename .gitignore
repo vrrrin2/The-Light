@@ -8,4 +8,5 @@ The_Light_Visual_Asset_Pack*.zip
 .firebase/
 firebase-debug.log
 scripts/AiKey.gd
-scripts/AiKey.gd.uid
+database.rules.json
+firebase.db.json

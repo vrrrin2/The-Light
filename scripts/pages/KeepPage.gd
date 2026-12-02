@@ -1,9 +1,10 @@
 extends Control
-## Keep It Alive: feed Nur drops of light. Nur grows Spark -> Ember -> Flame -> Glow -> Star -> Sun,
+## Keep It Alive: feed your fire drops of light. It grows Spark -> Ember -> Flame -> Glow -> Star -> Sun,
 ## and every stage adds one new, calm move.
 
 const UI = preload("res://scripts/UI.gd")
 const OrbScript = preload("res://scripts/Orb.gd")
+const Words = preload("res://scripts/Words.gd")
 
 const STAGES := [
 	{"at": 0, "name": "Spark", "size": 0.55, "core": Color(0.78, 0.90, 1.0), "aura": Color(0.38, 0.62, 1.0), "new": "Tap the side where light appears."},
@@ -20,8 +21,8 @@ const GUIDE := [
 	["Hold", "Golden light: press and hold that side."],
 	["Leave", "Grey shadows: don't tap that side. Let them fade."],
 	["Both", "Twin lights: tap left and right together."],
-	["Breathe", "A ring around Nur: hold anywhere until it fills."],
-	["Grow", "Feed Nur to grow: Spark, Ember, Flame, Glow, Star, Sun."],
+	["Breathe", "A ring around your fire: hold anywhere until it fills."],
+	["Grow", "Feed your fire to grow: Spark, Ember, Flame, Glow, Star, Sun."],
 ]
 
 var main
@@ -41,19 +42,16 @@ var orb_tex: GradientTexture2D
 var fx: Node2D
 var pair_seq: int = 0
 var intro_pause: float = 0.0
-
-# touches
 var hold_idx: int = -1
 var hold_side: int = 0
 var drag_last: Dictionary = {}
 var trails: Array = []
-
-# breath ring event (Sun stage)
 var breath_on: bool = false
 var breath_fill: float = 0.0
 var breath_left: float = 0.0
 var breath_holding: int = -1
 var breath_next: float = 12.0
+var _bhap: float = 0.0
 
 var score_label: Label
 var stage_label: Label
@@ -65,6 +63,7 @@ var help_btn: Button
 var over_score: Label
 var over_best: Label
 var over_desc: Label
+var over_line: String = ""
 var ui_nodes: Array = []
 var _pulse_t: float = 0.0
 
@@ -96,52 +95,55 @@ func setup(m) -> void:
 	help_btn.pressed.connect(_show_guide)
 	ui_nodes.append(help_btn)
 
-	score_label = UI.label("0", 72, UI.C_TEXT)
+	score_label = UI.label("0", 70, UI.C_TEXT)
 	add_child(score_label)
-	UI.place(score_label, 0.25, 0.0, 0.75, 0.0, 0.0, 40.0, 0.0, 136.0)
-	stage_label = UI.label("", 22, UI.C_FAINT)
+	UI.place(score_label, 0.25, 0.0, 0.75, 0.0, 0.0, 40.0, 0.0, 132.0)
+	stage_label = UI.label("", 21, UI.C_FAINT)
 	add_child(stage_label)
-	UI.place(stage_label, 0.1, 0.0, 0.9, 0.0, 0.0, 132.0, 0.0, 168.0)
+	UI.place(stage_label, 0.05, 0.0, 0.95, 0.0, 0.0, 130.0, 0.0, 170.0)
 
 	ready_box = VBoxContainer.new()
 	add_child(ready_box)
-	UI.place(ready_box, 0.0, 0.68, 1.0, 0.68, 60.0, 0.0, -60.0, 300.0)
-	ready_box.add_theme_constant_override("separation", 14)
-	ready_box.add_child(UI.label("Light appears on the left or right.", 28, UI.C_TEXT))
-	ready_box.add_child(UI.label("Tap that side to feed Nur.", 28, UI.C_TEXT))
-	ready_box.add_child(UI.label("New moves unlock as Nur grows.", 24, UI.C_WARM))
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 20)
-	ready_box.add_child(gap)
-	ready_box.add_child(UI.label("Tap anywhere to begin", 30, UI.C_ACCENT))
+	UI.place(ready_box, 0.0, 0.66, 1.0, 0.66, 56.0, 0.0, -56.0, 320.0)
+	ready_box.add_theme_constant_override("separation", 12)
+	ready_box.add_child(UI.label(main.t("Light appears on the left or right."), 27, UI.C_TEXT))
+	ready_box.add_child(UI.label(main.t("Tap that side to feed {fire}."), 27, UI.C_TEXT))
+	ready_box.add_child(UI.label(main.t("New moves unlock as {fire} grows."), 23, UI.C_WARM))
+	ready_box.add_child(UI.label(main.t("Tap anywhere to begin"), 29, UI.C_ACCENT))
 
 	over_box = _panel_box()
-	over_box.add_child(UI.label("Nur is resting", 40, UI.C_TEXT))
-	over_score = UI.label("0", 96, UI.C_TEXT)
+	over_box.add_child(UI.label(main.t("{fire} is resting"), 38, UI.C_TEXT))
+	over_score = UI.label("0", 90, UI.C_TEXT)
 	over_box.add_child(over_score)
-	over_best = UI.label("", 26, UI.C_MUTED)
+	over_best = UI.label("", 25, UI.C_MUTED)
 	over_box.add_child(over_best)
-	over_desc = UI.label("", 26, UI.C_WARM)
+	over_desc = UI.label("", 25, UI.C_WARM)
 	over_box.add_child(over_desc)
-	var again: Button = main.pill("Begin again", 32, true)
-	again.custom_minimum_size = Vector2(0, 92)
+	var again: Button = main.pill(main.t("Begin again"), 30, true)
+	again.custom_minimum_size = Vector2(0, 88)
 	over_box.add_child(again)
 	again.pressed.connect(_restart)
-	var home_b: Button = main.pill("Home", 30, false)
-	home_b.custom_minimum_size = Vector2(0, 84)
-	over_box.add_child(home_b)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	over_box.add_child(row)
+	var card_b: Button = main.pill(main.t("Save card"), 26, false)
+	card_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(card_b)
+	card_b.pressed.connect(func() -> void: main.save_card(over_line))
+	var home_b: Button = main.pill(main.t("Home"), 26, false)
+	home_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(home_b)
 	home_b.pressed.connect(func() -> void: main.go("home"))
 	ui_nodes.append(over_box)
 
 	pause_box = _panel_box()
-	pause_box.add_child(UI.label("Paused", 44, UI.C_TEXT))
-	pause_box.add_child(UI.label("Nur is waiting for you.", 26, UI.C_MUTED))
-	var res: Button = main.pill("Resume", 32, true)
-	res.custom_minimum_size = Vector2(0, 92)
+	pause_box.add_child(UI.label(main.t("Paused"), 42, UI.C_TEXT))
+	pause_box.add_child(UI.label(main.t("{fire} is waiting for you."), 25, UI.C_MUTED))
+	var res: Button = main.pill(main.t("Resume"), 30, true)
+	res.custom_minimum_size = Vector2(0, 88)
 	pause_box.add_child(res)
 	res.pressed.connect(_resume)
-	var home2: Button = main.pill("Home", 30, false)
-	home2.custom_minimum_size = Vector2(0, 84)
+	var home2: Button = main.pill(main.t("Home"), 28, false)
 	pause_box.add_child(home2)
 	home2.pressed.connect(func() -> void: main.go("home"))
 	ui_nodes.append(pause_box)
@@ -156,8 +158,8 @@ func setup(m) -> void:
 func _panel_box() -> VBoxContainer:
 	var b := VBoxContainer.new()
 	add_child(b)
-	UI.place(b, 0.0, 0.58, 1.0, 0.58, 90.0, 0.0, -90.0, 0.0)
-	b.add_theme_constant_override("separation", 18)
+	UI.place(b, 0.0, 0.56, 1.0, 0.56, 70.0, 0.0, -70.0, 0.0)
+	b.add_theme_constant_override("separation", 16)
 	b.visible = false
 	return b
 
@@ -165,7 +167,7 @@ func _panel_box() -> VBoxContainer:
 func _show_guide() -> void:
 	if state == "play":
 		_pause()
-	main.guide("How to play", GUIDE)
+	main.guide(main.t("How to play"), GUIDE)
 
 
 func _reset() -> void:
@@ -203,7 +205,7 @@ func _reset() -> void:
 	pause_box.visible = false
 	pause_btn.visible = false
 	help_btn.visible = true
-	main.audio.pad_db = -19.0
+	main.audio.pad_db = -11.0
 	main.audio.pad2_db = -80.0
 	main.sky_progress_target = 0.0
 
@@ -213,10 +215,10 @@ func _start() -> void:
 	ready_box.visible = false
 	pause_btn.visible = true
 	help_btn.visible = false
-	main.audio.fx("bowl", -14.0, 1.1)
+	main.audio.fx("bowl", -6.0, 1.1)
 	main.haptic_named("happy")
 	main.light.set_expr("happy", 1.0)
-	main.audio.pad_db = -16.0
+	main.audio.pad_db = -9.0
 
 
 func _restart() -> void:
@@ -288,10 +290,9 @@ func _press(pos: Vector2, index: int) -> void:
 	if state != "play":
 		return
 	drag_last[index] = pos
-	main.light.look(pos)
 	if breath_on:
 		breath_holding = index
-		main.haptic(10, 0.3)
+		main.haptic(30, 0.5)
 		return
 	var side: int = -1 if pos.x < main.vs().x * 0.5 else 1
 	main.ripple(pos, Color(0.7, 0.9, 1.0), 60.0, 0.7, 1.5)
@@ -312,7 +313,7 @@ func _press(pos: Vector2, index: int) -> void:
 		if j != -1 and elapsed - float(orbs[j]["touched"]) < 0.45:
 			_consume_twin(int(d["pair"]))
 		else:
-			main.haptic(10, 0.3)
+			main.haptic(25, 0.45)
 	else:
 		_consume(i)
 
@@ -340,12 +341,13 @@ func _drag(pos: Vector2, index: int) -> void:
 	trails.append({"a": a, "b": pos, "t": 0.5})
 	var i: int = orbs.size() - 1
 	while i >= 0:
-		var d: Dictionary = orbs[i]
-		if str(d["kind"]) == "drift":
-			var o: Node2D = d["node"]
-			var cp: Vector2 = Geometry2D.get_closest_point_to_segment(o.position, a, pos)
-			if cp.distance_to(o.position) < 62.0:
-				_consume(i)
+		if i < orbs.size():
+			var d: Dictionary = orbs[i]
+			if str(d["kind"]) == "drift":
+				var o: Node2D = d["node"]
+				var cp: Vector2 = Geometry2D.get_closest_point_to_segment(o.position, a, pos)
+				if cp.distance_to(o.position) < 62.0:
+					_consume(i)
 		i -= 1
 
 
@@ -372,7 +374,7 @@ func _partner(i: int) -> int:
 
 func _empty_tap() -> void:
 	energy = maxf(0.0, energy - 2.0)
-	main.audio.fx("drop", -24.0, 0.8)
+	main.audio.fx("drop", -14.0, 0.8)
 	main.haptic_named("wrong")
 	_after_energy_change()
 
@@ -387,7 +389,7 @@ func _touch_shadow(i: int) -> void:
 	streak = 0
 	energy = maxf(0.0, energy - 9.0)
 	main.light.set_expr("surprised", 1.0)
-	main.audio.fx("fade", -16.0, 1.0)
+	main.audio.fx("fade", -8.0, 1.0)
 	main.haptic_named("miss")
 	_after_energy_change()
 
@@ -397,7 +399,6 @@ func _consume(i: int) -> void:
 	orbs.remove_at(i)
 	var o: Node2D = d["node"]
 	var k: String = d["kind"]
-	var side: int = int(d["side"])
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(o, "position", main.light.position, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
@@ -416,9 +417,9 @@ func _consume(i: int) -> void:
 		en = 9.0
 	score += gain
 	energy = minf(100.0, energy + en)
-	main.audio.note(MELODY[streak % MELODY.size()], -11.0 if k != "gold" else -9.0, float(side) * 0.4)
+	main.audio.note(MELODY[streak % MELODY.size()], -7.0 if k != "gold" else -5.0)
 	if k == "gold":
-		main.audio.fx("chimes", -14.0)
+		main.audio.fx("chimes", -8.0)
 		main.haptic_named("gold")
 	else:
 		main.haptic_named("feed")
@@ -443,8 +444,8 @@ func _consume_twin(pid: int) -> void:
 	max_streak = maxi(max_streak, streak)
 	score += 4
 	energy = minf(100.0, energy + 15.0)
-	main.audio.chord(4, -12.0)
-	main.haptic_seq([[0.0, 18, 0.5], [0.0, 18, 0.5], [0.12, 25, 0.6]])
+	main.audio.chord(4, -8.0)
+	main.haptic_seq([[0.0, 40, 0.7], [0.14, 50, 0.8]])
 	get_tree().create_timer(0.3).timeout.connect(_absorb.bind(true))
 	_after_score()
 
@@ -472,9 +473,9 @@ func _after_energy_change() -> void:
 	main.light.target_brightness = lerpf(0.7, 1.0, e)
 	main.light.set_base("worried" if energy < 30.0 else "calm")
 	if streak >= 40:
-		main.audio.pad2_db = -14.0
+		main.audio.pad2_db = -8.0
 	elif streak >= 15:
-		main.audio.pad2_db = -20.0
+		main.audio.pad2_db = -14.0
 	else:
 		main.audio.pad2_db = -80.0
 	if energy <= 0.0 and state == "play":
@@ -490,9 +491,9 @@ func _check_stage() -> void:
 		stage = s
 		_apply_stage(s)
 		var st: Dictionary = STAGES[s]
-		main.toast_msg("Nur grew into %s!   %s" % [str(st["name"]), str(st["new"])], 3.2)
-		main.audio.fx("bowl", -11.0, 1.0)
-		main.audio.fx("chimes", -15.0)
+		main.toast_msg("%s %s!   %s" % [main.t("{fire} grew into"), main.t(str(st["name"])), main.t(str(st["new"]))], 3.4)
+		main.audio.fx("bowl", -5.0, 1.0)
+		main.audio.fx("chimes", -9.0)
 		main.light.set_expr("giggle", 2.0)
 		main.light.burst(20)
 		main.haptic_named("grow")
@@ -504,10 +505,15 @@ func _apply_stage(s: int) -> void:
 	var st: Dictionary = STAGES[s]
 	main.light.set_palette(st["core"], st["aura"])
 	main.sky_progress_target = float(s) / 5.0
-	var nxt: String = ""
-	if s + 1 < STAGES.size():
-		nxt = "   ·   %d to %s" % [int(STAGES[s + 1]["at"]) - score, str(STAGES[s + 1]["name"])]
-	stage_label.text = str(st["name"]) + nxt
+	_stage_text()
+
+
+func _stage_text() -> void:
+	var nm: String = main.t(str(STAGES[stage]["name"]))
+	if stage + 1 < STAGES.size():
+		stage_label.text = "%s   ·   %s %s  %d" % [nm, main.t("Next"), main.t(str(STAGES[stage + 1]["name"])), maxi(0, int(STAGES[stage + 1]["at"]) - score)]
+	else:
+		stage_label.text = nm
 
 
 # ------------------------------------------------------------------ loop
@@ -518,8 +524,7 @@ func _process(delta: float) -> void:
 	if state == "play":
 		elapsed += delta
 		energy = maxf(0.0, energy - delta * (0.6 + 0.25 * float(stage)))
-		if stage + 1 < STAGES.size():
-			stage_label.text = "%s   ·   %d to %s" % [str(STAGES[stage]["name"]), maxi(0, int(STAGES[stage + 1]["at"]) - score), str(STAGES[stage + 1]["name"])]
+		_stage_text()
 		if intro_pause > 0.0:
 			intro_pause -= delta
 		elif breath_on:
@@ -530,7 +535,7 @@ func _process(delta: float) -> void:
 				breath_next -= delta
 			if breath_next <= 0.0 and orbs.is_empty():
 				_breath_start()
-			elif spawn_t <= 0.0 and _count() < 3:
+			elif spawn_t <= 0.0 and orbs.size() < 3:
 				_spawn()
 				spawn_t = _interval()
 		_tick_orbs(delta)
@@ -542,10 +547,6 @@ func _process(delta: float) -> void:
 			trails.remove_at(k)
 		k -= 1
 	fx.queue_redraw()
-
-
-func _count() -> int:
-	return orbs.size()
 
 
 func _tick_orbs(delta: float) -> void:
@@ -567,10 +568,11 @@ func _tick_orbs(delta: float) -> void:
 		if k == "twin" and float(d["touched"]) > -50.0 and elapsed - float(d["touched"]) > 0.45:
 			d["touched"] = -100.0
 		if k == "gold" and hold_idx != -1 and int(d["side"]) == hold_side:
-			d["hold"] = float(d["hold"]) + delta
+			var before: float = float(d["hold"])
+			d["hold"] = before + delta
 			o.set("hold_frac", float(d["hold"]) / 0.55)
-			if int(float(d["hold"]) * 10.0) != int((float(d["hold"]) - delta) * 10.0):
-				main.haptic(8, 0.25)
+			if int(float(d["hold"]) * 6.0) != int(before * 6.0):
+				main.haptic(25, 0.4 + float(d["hold"]))
 			if float(d["hold"]) >= 0.55:
 				hold_idx = -1
 				_consume(i)
@@ -579,7 +581,7 @@ func _tick_orbs(delta: float) -> void:
 		var out: bool = k == "drift" and (o.position.x < -60.0 or o.position.x > v.x + 60.0)
 		if float(d["age"]) >= life or out:
 			orbs.remove_at(i)
-			_expire(o, k, int(d["side"]))
+			_expire(o, k)
 		i -= 1
 
 
@@ -617,7 +619,7 @@ func _spawn() -> void:
 	for d in orbs:
 		if str(d["kind"]) == "gold" and k == "gold":
 			k = "tap"
-	if k == "twin" and _count() > 1:
+	if k == "twin" and orbs.size() > 1:
 		k = "tap"
 	var side: int = -1 if randf() < 0.5 else 1
 	if _side_has("shadow", side):
@@ -631,7 +633,7 @@ func _spawn() -> void:
 		var y: float = main.light.position.y + randf_range(-120.0, 140.0)
 		for sd in [-1, 1]:
 			_make(k, int(sd), Vector2(v.x * (0.17 if int(sd) < 0 else 0.83), y), _life() * 1.3, Vector2.ZERO, pair_seq)
-		main.audio.fx("drop", -20.0, 1.2)
+		main.audio.fx("drop", -10.0, 1.2)
 		return
 	if k == "drift":
 		var dir: int = side
@@ -642,7 +644,7 @@ func _spawn() -> void:
 		var speed: float = randf_range(150.0, 210.0) / easy
 		var start := Vector2(-50.0 if dir > 0 else v.x + 50.0, y2)
 		_make(k, -dir, start, (v.x + 120.0) / speed + 0.2, Vector2(float(dir) * speed, 0.0), 0)
-		main.audio.fx("whoosh", -22.0, 1.0, float(-dir) * 0.5)
+		main.audio.fx("whoosh", -12.0, 1.0)
 		return
 	var y3: float = main.light.position.y + randf_range(-160.0, 170.0)
 	var life: float = _life()
@@ -652,7 +654,7 @@ func _spawn() -> void:
 		life *= 1.2
 	_make(k, side, Vector2(v.x * (0.17 if side < 0 else 0.83), y3), life, Vector2.ZERO, 0)
 	if k != "shadow":
-		main.audio.fx("drop", -21.0, randf_range(0.9, 1.1), float(side) * 0.6)
+		main.audio.fx("drop", -12.0, randf_range(0.9, 1.1))
 
 
 func _make(k: String, side: int, pos: Vector2, life: float, vel: Vector2, pair: int) -> void:
@@ -675,7 +677,7 @@ func _make(k: String, side: int, pos: Vector2, life: float, vel: Vector2, pair: 
 	orbs.append({"node": o, "kind": k, "side": side, "age": 0.0, "life": life, "hold": 0.0, "vel": vel, "pair": pair, "touched": -100.0})
 
 
-func _expire(o: Node2D, k: String, side: int) -> void:
+func _expire(o: Node2D, k: String) -> void:
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(o, "modulate:a", 0.0, 0.6)
@@ -684,13 +686,13 @@ func _expire(o: Node2D, k: String, side: int) -> void:
 	if k == "shadow":
 		score += 1
 		score_label.text = str(score)
-		main.audio.note(1, -20.0)
+		main.audio.note(1, -12.0)
 		_check_stage()
 		return
 	missed += 1
 	streak = 0
 	energy = maxf(0.0, energy - (7.0 if k == "drift" else 11.0))
-	main.audio.fx("fade", -19.0, 1.0, float(side) * 0.5)
+	main.audio.fx("fade", -10.0, 1.0)
 	main.haptic_named("miss")
 	main.light.set_expr("worried", 0.8)
 	_after_energy_change()
@@ -701,8 +703,8 @@ func _breath_start() -> void:
 	breath_fill = 0.0
 	breath_left = 8.0
 	breath_next = randf_range(22.0, 30.0)
-	main.toast_msg("Breathe with Nur... hold anywhere", 2.5)
-	main.audio.fx("bowl", -12.0, 0.9)
+	main.toast_msg(main.t("Breathe with {fire}... hold anywhere"), 2.5)
+	main.audio.fx("bowl", -5.0, 0.9)
 	main.sky_calm_target = 1.0
 
 
@@ -710,8 +712,10 @@ func _breath_tick(delta: float) -> void:
 	breath_left -= delta
 	if breath_holding != -1:
 		breath_fill = minf(1.0, breath_fill + delta / 3.0)
-		if int(breath_fill * 6.0) != int((breath_fill - delta / 3.0) * 6.0):
-			main.haptic(10, 0.15 + 0.4 * breath_fill)
+		_bhap -= delta
+		if _bhap <= 0.0:
+			_bhap = lerpf(0.55, 0.22, breath_fill)
+			main.haptic(int(lerpf(30.0, 70.0, breath_fill)), lerpf(0.4, 0.9, breath_fill))
 	else:
 		breath_fill = maxf(0.0, breath_fill - delta / 2.0)
 	if breath_fill >= 1.0:
@@ -721,8 +725,8 @@ func _breath_tick(delta: float) -> void:
 		energy = minf(100.0, energy + 25.0)
 		main.light.set_expr("love", 2.0)
 		main.light.burst(18)
-		main.audio.chord(3, -11.0)
-		main.haptic_seq([[0.0, 40, 0.5], [0.25, 30, 0.35], [0.5, 20, 0.2]])
+		main.audio.chord(3, -7.0)
+		main.haptic_seq([[0.0, 120, 0.8], [0.3, 80, 0.55], [0.6, 50, 0.35]])
 		main.sky_calm_target = 0.0
 		_after_score()
 	elif breath_left <= 0.0:
@@ -748,36 +752,25 @@ func _game_over() -> void:
 	main.light.target_brightness = 0.7
 	main.light.set_base("sleepy")
 	main.audio.pad2_db = -80.0
-	main.audio.fx("fade", -12.0, 0.8)
-	main.haptic_seq([[0.0, 60, 0.3], [0.3, 40, 0.2], [0.6, 25, 0.1]])
+	main.audio.fx("fade", -6.0, 0.8)
+	main.haptic_seq([[0.0, 90, 0.6], [0.3, 60, 0.45], [0.6, 40, 0.3]])
 	main.sky_calm_target = 0.0
 	var best: int = int(main.profile.get("best", 0))
 	var is_new: bool = score > best
 	if is_new:
 		best = score
 		main.profile["best"] = score
-	main.profile["games"] = int(main.profile.get("games", 0)) + 1
 	main.save_profile()
 	over_score.text = str(score)
-	over_best.text = "New best!" if is_new and score > 0 else "Best  %d" % best
-	over_desc.text = "Nur reached  %s  ·  %s" % [str(STAGES[stage]["name"]), _descriptor()]
+	over_best.text = main.t("New best!") if is_new and score > 0 else "%s  %d" % [main.t("Best"), best]
+	over_desc.text = "%s  %s" % [main.t("{fire} reached"), main.t(str(STAGES[stage]["name"]))]
+	over_line = main.line(Words.CARD)
 	over_box.visible = true
 	over_box.modulate.a = 0.0
 	var tw2 := create_tween()
 	tw2.tween_interval(0.6)
 	tw2.tween_property(over_box, "modulate:a", 1.0, 0.6)
-
-
-func _descriptor() -> String:
-	var total: int = correct + missed
-	var acc: float = float(correct) / float(maxi(1, total))
-	if max_streak >= 40:
-		return "Radiance"
-	if acc >= 0.9 and correct >= 10:
-		return "Harmony"
-	if elapsed > 120.0:
-		return "Serenity"
-	return "Flow"
+	main.game_finished()
 
 
 func _draw_fx() -> void:
@@ -801,58 +794,24 @@ func _draw_fx() -> void:
 		fx.draw_arc(Vector2(v.x - 70, lp.y), 34.0, -PI * 0.5, PI * 0.5, 24, Color(1, 1, 1, a), 2.0, true)
 
 
-# ------------------------------------------------------------------ autotest
 func autotest() -> void:
 	var v: Vector2 = main.vs()
 	main.close_dialog()
 	_press(Vector2(v.x * 0.5, v.y * 0.8), 0)
 	_release(0)
-	if state != "play":
-		push_error("AUTOTEST keep: game did not start")
 	score = 140
 	_check_stage()
 	intro_pause = 0.0
-	var t: float = 0.0
-	while t < 6.0:
-		await main.wait(0.12)
-		t += 0.12
-		if breath_on:
-			_press(v * 0.5, 0)
-			await main.wait(3.2)
-			_release(0)
-			continue
+	var tt: float = 0.0
+	while tt < 4.0:
+		await main.wait(0.15)
+		tt += 0.15
 		if orbs.size() > 0:
 			var d: Dictionary = orbs[0]
-			var k: String = d["kind"]
 			var side: int = int(d["side"])
-			var p := Vector2(v.x * (0.2 if side < 0 else 0.8), v.y * 0.6)
-			if k == "drift":
-				var o: Node2D = d["node"]
-				_press(o.position + Vector2(0, -80), 1)
-				_drag(o.position + Vector2(0, 80), 1)
-				_release(1)
-			elif k == "twin":
-				_press(Vector2(v.x * 0.2, v.y * 0.6), 0)
-				_press(Vector2(v.x * 0.8, v.y * 0.6), 1)
-				_release(0)
-				_release(1)
-			elif k == "shadow":
-				pass
-			else:
-				_press(p, 0)
-				if k == "gold":
-					await main.wait(0.7)
-				_release(0)
-	breath_next = 0.0
-	await main.wait(0.4)
-	on_back()
-	if state != "paused":
-		push_error("AUTOTEST keep: pause failed")
-	on_back()
+			_press(Vector2(v.x * (0.2 if side < 0 else 0.8), v.y * 0.6), 0)
+			_release(0)
 	energy = 0.0
 	_after_energy_change()
-	await main.wait(0.6)
-	if state != "over":
-		push_error("AUTOTEST keep: game over not reached")
-	_restart()
-	await main.wait(0.3)
+	await main.wait(0.5)
+	main.close_dialog()

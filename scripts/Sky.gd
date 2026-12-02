@@ -51,7 +51,6 @@ void fragment() {
 	float aur = exp(-bd * bd) * smoothstep(0.35, 0.75, progress) * (0.5 + 0.5 * vnoise(vec2(uv.x * 8.0 + tm * 0.04, tm * 0.03)));
 	col += mix(glow_color.rgb, accent_color.rgb, uv.x) * aur * 0.16 * intensity;
 
-	// Dawn of hope: a warm horizon glow at the top that grows slowly
 	float hy = uv.y - (0.02 - 0.10 * hope);
 	float dawn = exp(-max(hy, 0.0) * (9.0 - 4.0 * hope)) * hope;
 	vec3 dawn_col = mix(vec3(0.55, 0.75, 1.0), vec3(1.0, 0.78, 0.55), smoothstep(0.2, 1.0, hope));

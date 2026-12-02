@@ -1,5 +1,6 @@
 extends Node
-## Meditation sound: soft chimes, singing bowl, water, a low drone and an airy shimmer.
+## Meditation sound: bells, singing bowl, water, chimes and two soft pads.
+## Pads restart themselves if a platform ignores looping (web sample playback).
 
 var players: Array[AudioStreamPlayer] = []
 var idx: int = 0
@@ -9,14 +10,12 @@ var pad: AudioStreamPlayer
 var pad2: AudioStreamPlayer
 var sound_on: bool = true
 var music_on: bool = true
-var pad_db: float = -16.0
+var pad_db: float = -9.0
 var pad2_db: float = -80.0
+var muted_all: float = 0.0
 
 
 func _ready() -> void:
-	_make_bus("SfxL", -0.45)
-	_make_bus("SfxC", 0.0)
-	_make_bus("SfxR", 0.45)
 	for i in range(10):
 		var path: String = "res://audio/note_%d.wav" % i
 		if ResourceLoader.exists(path):
@@ -25,32 +24,19 @@ func _ready() -> void:
 		var p2: String = "res://audio/%s.wav" % k
 		if ResourceLoader.exists(p2):
 			sfx[k] = load(p2)
-	for i in range(12):
+	for i in range(14):
 		var pl := AudioStreamPlayer.new()
-		pl.bus = "SfxC"
 		add_child(pl)
 		players.append(pl)
 	pad = _make_pad("res://audio/pad.wav")
 	pad2 = _make_pad("res://audio/pad2.wav")
-
-
-func _make_bus(bus_name: String, pan: float) -> void:
-	if AudioServer.get_bus_index(bus_name) != -1:
-		return
-	AudioServer.add_bus()
-	var i: int = AudioServer.bus_count - 1
-	AudioServer.set_bus_name(i, bus_name)
-	AudioServer.set_bus_send(i, "Master")
-	if absf(pan) > 0.01:
-		var pe := AudioEffectPanner.new()
-		pe.pan = pan
-		AudioServer.add_bus_effect(i, pe)
+	print("Audio: %d notes, %d effects" % [notes.size(), sfx.size()])
 
 
 func _make_pad(path: String) -> AudioStreamPlayer:
 	var pl := AudioStreamPlayer.new()
 	add_child(pl)
-	pl.volume_db = -80.0
+	pl.volume_db = -60.0
 	if ResourceLoader.exists(path):
 		var st: AudioStream = load(path)
 		if st is AudioStreamWAV:
@@ -59,11 +45,10 @@ func _make_pad(path: String) -> AudioStreamPlayer:
 			w.loop_begin = 0
 			w.loop_end = int(w.get_length() * float(w.mix_rate))
 		pl.stream = st
-		pl.play()
 	return pl
 
 
-func play(st: AudioStream, vol: float = -6.0, pitch: float = 1.0, pan: float = 0.0) -> void:
+func play(st: AudioStream, vol: float = -6.0, pitch: float = 1.0) -> void:
 	if not sound_on or st == null or players.is_empty():
 		return
 	var pl: AudioStreamPlayer = players[idx]
@@ -71,36 +56,49 @@ func play(st: AudioStream, vol: float = -6.0, pitch: float = 1.0, pan: float = 0
 	pl.stream = st
 	pl.volume_db = vol
 	pl.pitch_scale = clampf(pitch, 0.25, 4.0)
-	if pan < -0.2:
-		pl.bus = "SfxL"
-	elif pan > 0.2:
-		pl.bus = "SfxR"
-	else:
-		pl.bus = "SfxC"
 	pl.play()
 
 
-func note(i: int, vol: float = -10.0, pan: float = 0.0, pitch: float = 1.0) -> void:
+func note(i: int, vol: float = -6.0, _pan: float = 0.0, pitch: float = 1.0) -> void:
 	if notes.is_empty():
 		return
-	play(notes[clampi(i, 0, notes.size() - 1)], vol, pitch, pan)
+	play(notes[clampi(i, 0, notes.size() - 1)], vol, pitch)
 
 
-func fx(fx_name: String, vol: float = -10.0, pitch: float = 1.0, pan: float = 0.0) -> void:
+func fx(fx_name: String, vol: float = -6.0, pitch: float = 1.0, _pan: float = 0.0) -> void:
 	if sfx.has(fx_name):
-		play(sfx[fx_name], vol, pitch, pan)
+		play(sfx[fx_name], vol, pitch)
 
 
-func chord(base: int, vol: float = -13.0) -> void:
+func chord(base: int, vol: float = -8.0) -> void:
 	note(base, vol)
-	note(base + 2, vol - 3.0)
-	note(base + 4, vol - 5.0)
+	note(base + 2, vol - 2.0)
+	note(base + 4, vol - 4.0)
+
+
+func test() -> void:
+	var was: bool = sound_on
+	sound_on = true
+	fx("bowl", -2.0)
+	chord(2, -5.0)
+	sound_on = was
 
 
 func _process(delta: float) -> void:
-	var t1: float = pad_db if music_on else -80.0
-	var t2: float = pad2_db if music_on else -80.0
-	if pad != null:
-		pad.volume_db = move_toward(pad.volume_db, t1, delta * 10.0)
-	if pad2 != null:
-		pad2.volume_db = move_toward(pad2.volume_db, t2, delta * 8.0)
+	var t1: float = pad_db if music_on else -60.0
+	var t2: float = pad2_db if music_on else -60.0
+	if muted_all > 0.0:
+		t1 = lerpf(t1, -60.0, muted_all)
+		t2 = -60.0
+	_pad_tick(pad, t1, delta, 12.0)
+	_pad_tick(pad2, t2, delta, 10.0)
+
+
+func _pad_tick(pl: AudioStreamPlayer, target: float, delta: float, rate: float) -> void:
+	if pl == null or pl.stream == null:
+		return
+	pl.volume_db = move_toward(pl.volume_db, target, delta * rate)
+	if target > -59.0 and not pl.playing:
+		pl.play()
+	elif target <= -59.0 and pl.volume_db <= -59.0 and pl.playing:
+		pl.stop()

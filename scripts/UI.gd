@@ -2,10 +2,11 @@ extends RefCounted
 ## Shared minimal UI helpers for The Light.
 
 const IconScript = preload("res://scripts/Icon.gd")
+const CardScript = preload("res://scripts/Card.gd")
 
 const C_TEXT := Color(0.91, 0.95, 1.0)
-const C_MUTED := Color(0.62, 0.69, 0.80)
-const C_FAINT := Color(0.62, 0.69, 0.80, 0.55)
+const C_MUTED := Color(0.64, 0.71, 0.82)
+const C_FAINT := Color(0.64, 0.71, 0.82, 0.6)
 const C_ACCENT := Color(0.55, 0.85, 1.0)
 const C_WARM := Color(1.0, 0.86, 0.62)
 
@@ -45,10 +46,10 @@ static func style_pill(b: Button, primary: bool) -> void:
 		bg = Color(0.55, 0.85, 1.0, 0.16)
 		bd = Color(0.55, 0.85, 1.0, 0.6)
 		fc = Color(0.93, 0.98, 1.0)
-	b.add_theme_stylebox_override("normal", box(bg, bd, 44, 1, 36, 18))
-	b.add_theme_stylebox_override("hover", box(Color(bg.r, bg.g, bg.b, bg.a + 0.04), bd, 44, 1, 36, 18))
-	b.add_theme_stylebox_override("pressed", box(Color(bg.r, bg.g, bg.b, bg.a + 0.12), Color(bd.r, bd.g, bd.b, 0.9), 44, 1, 36, 18))
-	b.add_theme_stylebox_override("disabled", box(Color(bg.r, bg.g, bg.b, bg.a * 0.5), Color(bd.r, bd.g, bd.b, 0.06), 44, 1, 36, 18))
+	b.add_theme_stylebox_override("normal", box(bg, bd, 40, 1, 22, 16))
+	b.add_theme_stylebox_override("hover", box(Color(bg.r, bg.g, bg.b, bg.a + 0.04), bd, 40, 1, 22, 16))
+	b.add_theme_stylebox_override("pressed", box(Color(bg.r, bg.g, bg.b, bg.a + 0.12), Color(bd.r, bd.g, bd.b, 0.9), 40, 1, 22, 16))
+	b.add_theme_stylebox_override("disabled", box(Color(bg.r, bg.g, bg.b, bg.a * 0.5), Color(bd.r, bd.g, bd.b, 0.06), 40, 1, 22, 16))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.add_theme_color_override("font_color", fc)
 	b.add_theme_color_override("font_hover_color", fc)
@@ -61,6 +62,7 @@ static func pill(text: String, font_size: int = 30, primary: bool = false) -> Bu
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.add_theme_font_size_override("font_size", font_size)
 	style_pill(b, primary)
 	return b
@@ -93,39 +95,17 @@ static func icon_button(icon_name: String, btn_size: float = 88.0, color: Color 
 	return b
 
 
-static func card(title: String, sub: String, icon_name: String, accent: Color) -> Button:
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 150)
-	b.add_theme_stylebox_override("normal", box(Color(1, 1, 1, 0.045), Color(1, 1, 1, 0.10), 36, 1, 30, 20))
-	b.add_theme_stylebox_override("hover", box(Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.14), 36, 1, 30, 20))
-	b.add_theme_stylebox_override("pressed", box(Color(accent.r, accent.g, accent.b, 0.14), Color(accent.r, accent.g, accent.b, 0.55), 36, 1, 30, 20))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(row)
-	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 34
-	row.offset_right = -30
-	row.add_theme_constant_override("separation", 28)
-	var ring := Control.new()
-	ring.custom_minimum_size = Vector2(84, 84)
-	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(ring)
-	ring.add_child(icon(icon_name, 84, accent))
-	var col := VBoxContainer.new()
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 4)
-	row.add_child(col)
-	col.add_child(label(title, 34, C_TEXT, HORIZONTAL_ALIGNMENT_LEFT))
-	col.add_child(label(sub, 23, C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
-	var chev: Control = icon("chev", 34, Color(1, 1, 1, 0.35))
-	chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(chev)
-	return b
+## A tappable card that grows with its text, so taglines always fit inside the box.
+static func card(title: String, sub: String, icon_name: String, accent: Color) -> Control:
+	var c: Control = CardScript.new()
+	c.call("build_row", title, sub, icon_name, accent)
+	return c
+
+
+static func tile(title: String, icon_name: String, accent: Color) -> Control:
+	var c: Control = CardScript.new()
+	c.call("build_tile", title, icon_name, accent)
+	return c
 
 
 static func line_edit(placeholder: String, max_len: int) -> LineEdit:
@@ -133,14 +113,14 @@ static func line_edit(placeholder: String, max_len: int) -> LineEdit:
 	e.placeholder_text = placeholder
 	e.max_length = max_len
 	e.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	e.custom_minimum_size = Vector2(0, 88)
-	e.add_theme_font_size_override("font_size", 32)
+	e.custom_minimum_size = Vector2(0, 86)
+	e.add_theme_font_size_override("font_size", 30)
 	e.add_theme_color_override("font_color", C_TEXT)
-	e.add_theme_color_override("font_placeholder_color", Color(0.62, 0.69, 0.80, 0.45))
+	e.add_theme_color_override("font_placeholder_color", Color(0.64, 0.71, 0.82, 0.45))
 	e.add_theme_color_override("caret_color", C_ACCENT)
-	e.add_theme_stylebox_override("normal", box(Color(1, 1, 1, 0.05), Color(1, 1, 1, 0.12), 30, 1, 28, 14))
-	e.add_theme_stylebox_override("focus", box(Color(1, 1, 1, 0.07), Color(0.55, 0.85, 1.0, 0.55), 30, 1, 28, 14))
-	e.add_theme_stylebox_override("read_only", box(Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.06), 30, 1, 28, 14))
+	e.add_theme_stylebox_override("normal", box(Color(1, 1, 1, 0.05), Color(1, 1, 1, 0.12), 30, 1, 26, 12))
+	e.add_theme_stylebox_override("focus", box(Color(1, 1, 1, 0.07), Color(0.55, 0.85, 1.0, 0.55), 30, 1, 26, 12))
+	e.add_theme_stylebox_override("read_only", box(Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.06), 30, 1, 26, 12))
 	return e
 
 

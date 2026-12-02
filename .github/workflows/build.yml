@@ -56,19 +56,6 @@ jobs:
           mkdir -p ~/bin && cp godot ~/bin/godot
           echo "$HOME/bin" >> "$GITHUB_PATH"
 
-      - name: Add Gemini key from repository secret
-        env:
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
-          GEMINI_MODE: ${{ secrets.GEMINI_MODE }}
-          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
-        run: |
-          if [ -n "$GEMINI_KEY" ]; then
-            printf 'extends RefCounted\nconst KEY := "%s"\nconst MODE := "%s"\nconst MODEL := "%s"\n' "$GEMINI_KEY" "${GEMINI_MODE:-header}" "${GEMINI_MODEL:-}" > scripts/AiKey.gd
-            echo "AI key added"
-          else
-            echo "No GEMINI_KEY secret - Talk will use offline replies"
-          fi
-
       - name: Configure Android SDK and signing
         run: |
           set -e

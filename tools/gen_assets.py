@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The Light - generates meditation-style sounds (Python standard library only)."""
+"""The Light - meditation sounds tuned for phone speakers (Python standard library only).
+Phone speakers cannot play deep bass, so every sound lives between ~300 Hz and 3 kHz and is normalised loud."""
 import math, os, random, struct, wave, sys
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else "."
@@ -9,7 +10,7 @@ SR = 22050
 random.seed(7)
 
 
-def write_wav(name, samples, peak=0.85):
+def write_wav(name, samples, peak=0.9):
     m = max(1e-9, max(abs(s) for s in samples))
     g = peak / m
     data = bytearray()
@@ -25,7 +26,7 @@ def write_wav(name, samples, peak=0.85):
 def reverb(x, wet=0.3):
     n = len(x)
     out = [0.0] * n
-    for d, fb in ((1116, 0.82), (1188, 0.81), (1277, 0.80), (1356, 0.79)):
+    for d, fb in ((1116, 0.80), (1188, 0.79), (1277, 0.78), (1356, 0.77)):
         d = int(d * SR / 44100)
         buf = [0.0] * n
         for i in range(n):
@@ -43,99 +44,103 @@ def reverb(x, wet=0.3):
     return [x[i] * (1.0 - wet) + out[i] * wet for i in range(n)]
 
 
-def soft_chime(freq, dur=2.4):
-    """Wind-chime / small bowl tone: soft attack, long gentle decay, few overtones."""
+def bell(freq, dur=2.2, bright=1.0):
     n = int(SR * dur)
     s = []
     for i in range(n):
         t = i / SR
-        a = min(1.0, t / 0.025) * math.exp(-t * 1.6)
+        a = min(1.0, t / 0.008) * math.exp(-t * 1.9)
         v = (math.sin(2 * math.pi * freq * t)
-             + 0.30 * math.sin(2 * math.pi * freq * 1.003 * t)
-             + 0.10 * math.sin(2 * math.pi * freq * 2.0 * t) * math.exp(-t * 3.0)
-             + 0.04 * math.sin(2 * math.pi * freq * 2.76 * t) * math.exp(-t * 4.0))
+             + 0.45 * math.sin(2 * math.pi * freq * 2.0 * t) * math.exp(-t * 2.5) * bright
+             + 0.25 * math.sin(2 * math.pi * freq * 3.01 * t) * math.exp(-t * 3.5) * bright
+             + 0.12 * math.sin(2 * math.pi * freq * 4.2 * t) * math.exp(-t * 5.0) * bright)
         s.append(v * a)
-    return reverb(s, 0.35)
+    return reverb(s, 0.3)
 
 
-# Pentatonic, warm register (meditation chimes)
-NOTES = [196.00, 220.00, 261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25]
+# C major pentatonic, C5..E6 (bright, clear on small speakers)
+NOTES = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51, 1567.98, 1760.00]
 for i, f in enumerate(NOTES):
-    write_wav("note_%d.wav" % i, soft_chime(f), 0.6)
+    write_wav("note_%d.wav" % i, bell(f), 0.85)
 
-# Soft water drop
-n = int(SR * 0.6)
+# Water drop
+n = int(SR * 0.5)
 s = []
 for i in range(n):
     t = i / SR
-    f = 420 + 520 * math.exp(-t * 30)
-    a = min(1.0, t / 0.004) * math.exp(-t * 9)
+    f = 900 + 1300 * math.exp(-t * 28)
+    a = min(1.0, t / 0.002) * math.exp(-t * 10)
     s.append(math.sin(2 * math.pi * f * t) * a)
-write_wav("drop.wav", reverb(s, 0.35), 0.45)
+write_wav("drop.wav", reverb(s, 0.3), 0.8)
 
-# Breath of wind
-n = int(SR * 1.2)
+# Soft air whoosh (band-limited noise)
+n = int(SR * 0.9)
 s = []
 lp = 0.0
+hp = 0.0
 for i in range(n):
     t = i / SR
-    env = math.sin(math.pi * min(1.0, t / 1.2)) ** 2
-    lp += (0.03 + 0.06 * env) * (random.uniform(-1, 1) - lp)
+    env = math.sin(math.pi * min(1.0, t / 0.9)) ** 2
+    x = random.uniform(-1, 1)
+    lp += 0.25 * (x - lp)
+    hp = lp - hp * 0.0
     s.append(lp * env)
-write_wav("whoosh.wav", s, 0.30)
+write_wav("whoosh.wav", s, 0.55)
 
-# Gentle descending tone (never a buzzer)
-n = int(SR * 1.8)
+# Gentle descending tone
+n = int(SR * 1.6)
 s = []
 for i in range(n):
     t = i / SR
-    f = 293.66 if t < 0.3 else 220.0
-    a = min(1.0, t / 0.03) * math.exp(-t * 1.8)
-    s.append(math.sin(2 * math.pi * f * t) * a)
-write_wav("fade.wav", reverb(s, 0.4), 0.35)
+    f = 659.25 if t < 0.28 else 523.25
+    a = min(1.0, t / 0.01) * math.exp(-t * 2.0)
+    s.append((math.sin(2 * math.pi * f * t) + 0.3 * math.sin(4 * math.pi * f * t)) * a)
+write_wav("fade.wav", reverb(s, 0.35), 0.7)
 
-# Soft heartbeat
-n = int(SR * 0.9)
+# Heartbeat (soft knock with audible overtone)
+n = int(SR * 0.8)
 s = []
 for i in range(n):
     t = i / SR
     v = 0.0
-    for start, amp in ((0.0, 1.0), (0.24, 0.6)):
+    for start, amp in ((0.0, 1.0), (0.22, 0.65)):
         tt = t - start
         if tt >= 0:
-            v += amp * math.sin(2 * math.pi * (52 + 18 * math.exp(-tt * 30)) * tt) * math.exp(-tt * 14) * min(1.0, tt / 0.008)
+            env = math.exp(-tt * 22) * min(1.0, tt / 0.003)
+            v += amp * env * (math.sin(2 * math.pi * 330 * tt) * 0.6 + math.sin(2 * math.pi * 165 * tt))
     s.append(v)
-write_wav("heart.wav", s, 0.5)
+write_wav("heart.wav", s, 0.85)
 
-# Singing bowl
+# Singing bowl (Tibetan-style, with beating partials)
 n = int(SR * 4.0)
 s = []
 for i in range(n):
     t = i / SR
-    a = min(1.0, t / 0.05) * math.exp(-t * 0.9)
-    v = (math.sin(2 * math.pi * 174.0 * t)
-         + 0.55 * math.sin(2 * math.pi * 175.3 * t)
-         + 0.22 * math.sin(2 * math.pi * 174.0 * 2.71 * t) * math.exp(-t * 1.3)
-         + 0.08 * math.sin(2 * math.pi * 174.0 * 5.2 * t) * math.exp(-t * 2.2))
+    a = min(1.0, t / 0.04) * math.exp(-t * 0.85)
+    f = 392.0
+    v = (math.sin(2 * math.pi * f * t)
+         + 0.6 * math.sin(2 * math.pi * (f + 1.6) * t)
+         + 0.45 * math.sin(2 * math.pi * f * 2.71 * t) * math.exp(-t * 1.0)
+         + 0.25 * math.sin(2 * math.pi * f * 5.15 * t) * math.exp(-t * 1.8))
     s.append(v * a)
-write_wav("bowl.wav", reverb(s, 0.3), 0.55)
+write_wav("bowl.wav", reverb(s, 0.25), 0.85)
 
-# Wind chimes cluster
+# Wind chimes
 n = int(SR * 3.0)
 s = [0.0] * n
-for k, f in enumerate((523.25, 659.25, 783.99, 587.33)):
-    st = int(SR * (0.0 + k * 0.17 + random.uniform(0, 0.05)))
+for k, f in enumerate((1046.5, 1318.5, 1568.0, 1174.7, 1760.0)):
+    st = int(SR * (k * 0.16 + random.uniform(0, 0.05)))
     for i in range(st, n):
         t = (i - st) / SR
-        s[i] += 0.6 * math.sin(2 * math.pi * f * t) * min(1.0, t / 0.01) * math.exp(-t * 2.2)
-write_wav("chimes.wav", reverb(s, 0.4), 0.4)
+        s[i] += 0.6 * (math.sin(2 * math.pi * f * t) + 0.3 * math.sin(2 * math.pi * f * 2.76 * t) * math.exp(-t * 4)) * min(1.0, t / 0.004) * math.exp(-t * 2.4)
+write_wav("chimes.wav", reverb(s, 0.35), 0.75)
 
-# Seamless drones (whole cycles in the loop length)
+# Seamless meditation pads (each partial completes whole cycles in the loop)
 L = 16.0
 def loopf(f):
     return round(f * L) / L
 
-def drone(freqs, amps, lfo, name, peak):
+def pad(freqs, amps, lfo, name, peak):
     n = int(SR * L)
     s = []
     fs = [loopf(f) for f in freqs]
@@ -143,13 +148,11 @@ def drone(freqs, amps, lfo, name, peak):
         t = i / SR
         v = 0.0
         for k, (f, a) in enumerate(zip(fs, amps)):
-            l = 0.65 + 0.35 * math.sin(2 * math.pi * (lfo[k % len(lfo)] / L) * t + k * 1.7)
-            v += a * l * math.sin(2 * math.pi * f * t)
+            l = 0.6 + 0.4 * math.sin(2 * math.pi * (lfo[k % len(lfo)] / L) * t + k * 1.7)
+            v += a * l * (math.sin(2 * math.pi * f * t) + 0.18 * math.sin(2 * math.pi * 2 * f * t))
         s.append(v)
     write_wav(name, s, peak)
 
-drone([110.0, 110.5, 165.0, 220.0, 330.0], [1.0, 0.8, 0.45, 0.30, 0.12], [1, 2, 1, 3, 2], "pad.wav", 0.45)
-drone([440.0, 554.37, 659.25, 880.0], [0.5, 0.35, 0.3, 0.12], [2, 3, 1, 4], "pad2.wav", 0.25)
-
-
+pad([261.63, 329.63, 392.00, 523.25, 659.25], [1.0, 0.7, 0.8, 0.45, 0.25], [1, 2, 1, 3, 2], "pad.wav", 0.75)
+pad([523.25, 659.25, 783.99, 1046.5], [0.6, 0.45, 0.4, 0.2], [2, 3, 1, 4], "pad2.wav", 0.6)
 print("ASSETS OK")

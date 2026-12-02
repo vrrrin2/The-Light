@@ -1,11 +1,7 @@
 # The Light
 
-A calm portrait game for Android and the web, made with Godot 4.7.2. Meet **Nur**, a gentle bluish fireball.
+The Light is a game about hope, love, and finding your way through darkness.
 
-- **Keep It Alive**: feed Nur and watch it grow from a Spark to a Sun. New moves unlock as it grows.
-- **My Light**: Play (gestures), Breathe (guided breathing with haptics) and Talk (Gemini AI, with an offline fallback).
-- **Quiet Together**: no goals. Nur stays beside you as a dawn slowly rises.
+Made by Yeamin Kabir Rintu. Dedicated to my lovely wife, Ashfia Khanam Joty - the light of my life.
 
-APK: GitHub Actions > latest run > Artifacts > TheLight-APK. Web: Firebase Hosting (deployed from Codespaces).
-
-Made by Yeamin Kabir.
+Godot 4.7.2, portrait. APK: GitHub Actions > latest run > Artifacts > TheLight-APK. Web: Firebase Hosting (deployed from Codespaces).
