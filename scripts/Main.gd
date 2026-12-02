@@ -6,8 +6,9 @@ const LightScript = preload("res://scripts/Light.gd")
 const SkyScript = preload("res://scripts/Sky.gd")
 const AudioScript = preload("res://scripts/Audio.gd")
 const RippleScript = preload("res://scripts/Ripple.gd")
+const AIScript = preload("res://scripts/AI.gd")
 
-const VERSION := "1.0.2"
+const VERSION := "1.1.0"
 const SAVE_PATH := "user://the_light_save.json"
 
 const PAGES := {
@@ -23,15 +24,15 @@ const PAGES := {
 }
 
 const THEMES := [
-	{"name": "Midnight", "top": Color(0.016, 0.03, 0.07), "bottom": Color(0.04, 0.07, 0.15), "glow": Color(0.35, 0.62, 1.0), "accent": Color(0.55, 0.42, 0.95), "core": Color(0.86, 0.95, 1.0), "aura": Color(0.45, 0.78, 1.0)},
-	{"name": "Lavender", "top": Color(0.035, 0.025, 0.07), "bottom": Color(0.10, 0.07, 0.17), "glow": Color(0.66, 0.52, 1.0), "accent": Color(1.0, 0.6, 0.8), "core": Color(0.97, 0.93, 1.0), "aura": Color(0.74, 0.62, 1.0)},
-	{"name": "Teal", "top": Color(0.01, 0.045, 0.055), "bottom": Color(0.03, 0.11, 0.12), "glow": Color(0.30, 0.90, 0.85), "accent": Color(0.40, 0.60, 1.0), "core": Color(0.88, 1.0, 0.97), "aura": Color(0.38, 0.92, 0.84)},
+	{"name": "Midnight", "top": Color(0.016, 0.03, 0.07), "bottom": Color(0.04, 0.07, 0.15), "glow": Color(0.35, 0.62, 1.0), "accent": Color(0.55, 0.42, 0.95), "core": Color(0.80, 0.93, 1.0), "aura": Color(0.38, 0.67, 1.0)},
+	{"name": "Lavender", "top": Color(0.035, 0.025, 0.07), "bottom": Color(0.10, 0.07, 0.17), "glow": Color(0.66, 0.52, 1.0), "accent": Color(1.0, 0.6, 0.8), "core": Color(0.92, 0.88, 1.0), "aura": Color(0.62, 0.55, 1.0)},
+	{"name": "Teal", "top": Color(0.01, 0.045, 0.055), "bottom": Color(0.03, 0.11, 0.12), "glow": Color(0.30, 0.90, 0.85), "accent": Color(0.40, 0.60, 1.0), "core": Color(0.82, 1.0, 0.96), "aura": Color(0.32, 0.82, 0.80)},
 ]
 
 var profile: Dictionary = {
 	"name": "", "age": 0, "best": 0, "affection": 0.0, "playful": 0.0,
 	"sound": true, "music": true, "haptics": true, "theme": 0, "lang": "auto",
-	"breath_min": 0.0, "quiet_min": 0.0, "games": 0,
+	"breath_min": 0.0, "quiet_min": 0.0, "games": 0, "guide_seen": false, "keep_seen": false,
 }
 
 var sky = null
@@ -42,6 +43,7 @@ var holder: Control
 var overlay: Control
 var toast: Label
 var audio = null
+var ai = null
 var page = null
 var page_name: String = ""
 var dialog: Control = null
@@ -54,6 +56,8 @@ var sky_progress: float = 0.0
 var sky_progress_target: float = 0.0
 var sky_calm: float = 0.0
 var sky_calm_target: float = 0.0
+var sky_hope: float = 0.0
+var sky_hope_target: float = 0.0
 var sky_intensity: float = 1.0
 
 var _back_count: int = 0
@@ -101,6 +105,8 @@ func _ready() -> void:
 
 	audio = AudioScript.new()
 	add_child(audio)
+	ai = AIScript.new()
+	add_child(ai)
 	apply_settings()
 
 	var v: Vector2 = vs()
@@ -154,7 +160,6 @@ func theme_data() -> Dictionary:
 
 
 func _apply_font() -> void:
-	# Latin text uses Noto Sans (or Godot's built-in font); Bangla falls back to Noto Sans Bengali.
 	var th := Theme.new()
 	var base: Font = ThemeDB.fallback_font
 	var fb: Array[Font] = []
@@ -212,18 +217,56 @@ func back_button(parent: Control) -> Button:
 
 
 func tap_feedback() -> void:
-	audio.fx("drop", -18.0, randf_range(1.15, 1.35))
-	haptic(8, 0.25)
+	audio.fx("drop", -20.0, randf_range(1.1, 1.25))
+	haptic(12, 0.35)
 
 
-func haptic(ms: int, amp: float = 0.35) -> void:
+# ------------------------------------------------------------------ haptics
+func haptic(ms: int, amp: float = 0.4) -> void:
 	if not bool(profile.get("haptics", true)):
 		return
 	if is_android or is_web:
-		Input.vibrate_handheld(ms, amp)
+		Input.vibrate_handheld(ms, clampf(amp, 0.05, 1.0))
 
 
-func ripple(pos: Vector2, c: Color = Color(0.7, 0.9, 1.0), max_r: float = 90.0, dur: float = 0.9, width: float = 2.0) -> void:
+## pattern: [[delay_s, ms, amp], ...] - delays are from the start
+func haptic_seq(pattern: Array) -> void:
+	for p in pattern:
+		var a: Array = p
+		var d: float = float(a[0])
+		if d <= 0.0:
+			haptic(int(a[1]), float(a[2]))
+		else:
+			get_tree().create_timer(d).timeout.connect(haptic.bind(int(a[1]), float(a[2])))
+
+
+func haptic_named(kind: String) -> void:
+	match kind:
+		"soft":
+			haptic(10, 0.3)
+		"feed":
+			haptic_seq([[0.0, 14, 0.4], [0.07, 10, 0.25]])
+		"gold":
+			haptic_seq([[0.0, 18, 0.5], [0.09, 18, 0.6], [0.18, 30, 0.75]])
+		"grow":
+			haptic_seq([[0.0, 20, 0.4], [0.12, 25, 0.55], [0.26, 35, 0.7], [0.45, 60, 0.5]])
+		"miss":
+			haptic_seq([[0.0, 40, 0.25], [0.12, 25, 0.15]])
+		"wrong":
+			haptic(25, 0.2)
+		"heart":
+			haptic_seq([[0.0, 22, 0.55], [0.2, 16, 0.35]])
+		"giggle":
+			haptic_seq([[0.0, 8, 0.3], [0.06, 8, 0.3], [0.12, 8, 0.3]])
+		"happy":
+			haptic_seq([[0.0, 12, 0.4], [0.1, 18, 0.5]])
+		"fly":
+			haptic_seq([[0.0, 30, 0.5], [0.08, 15, 0.25]])
+		"catch":
+			haptic_seq([[0.0, 35, 0.7], [0.1, 12, 0.3]])
+
+
+func ripple(pos: Vector2, c: Color = Color(0.7, 0.9, 1.0), max_r: float = 90.0, dur: float = 1.1, width: float = 2.0) -> void:
 	var rp = RippleScript.new()
 	fx_top.add_child(rp)
 	rp.position = pos
@@ -297,10 +340,11 @@ func go(n: String) -> void:
 	_back_count = 0
 	light.reset_motion()
 	apply_settings()
-	audio.pad_db = -16.0
+	audio.pad_db = -17.0
 	audio.pad2_db = -80.0
 	sky_calm_target = 0.0
 	sky_progress_target = 0.0
+	sky_hope_target = 0.0
 	sky_intensity = 1.0
 	var scr: GDScript = PAGES[n]
 	var p: Control = scr.new()
@@ -320,6 +364,7 @@ func _intro() -> void:
 	var v: Vector2 = vs()
 	light.go_to(Vector2(v.x * 0.5, v.y * 0.42), true)
 	light.size_mul = 1.0
+	light.set_expr("sleepy", 1.6)
 	if is_web:
 		var tap: Label = UI.label("Tap to begin", 30, UI.C_MUTED)
 		overlay.add_child(tap)
@@ -333,32 +378,26 @@ func _intro() -> void:
 		overlay.add_child(catcher)
 		catcher.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var tw0 := create_tween().set_loops()
-		tw0.tween_property(tap, "modulate:a", 0.35, 1.2)
-		tw0.tween_property(tap, "modulate:a", 1.0, 1.2)
+		tw0.tween_property(tap, "modulate:a", 0.35, 1.4)
+		tw0.tween_property(tap, "modulate:a", 1.0, 1.4)
 		await catcher.pressed
 		tw0.kill()
 		tap.queue_free()
 		catcher.queue_free()
-		light.pulse(1.0)
-		light.burst(30)
-	audio.fx("bowl", -10.0, 1.0)
+	light.set_expr("happy", 1.5)
+	light.pulse(0.6)
+	audio.fx("bowl", -12.0, 1.0)
+	haptic_named("happy")
 	var title: Label = UI.label("The Light", 64, UI.C_TEXT)
-	var sub: Label = UI.label("a game by Yeamin Kabir", 24, UI.C_FAINT)
 	overlay.add_child(title)
-	overlay.add_child(sub)
 	UI.place(title, 0.0, 0.62, 1.0, 0.62, 0.0, -50.0, 0.0, 50.0)
-	UI.place(sub, 0.0, 0.62, 1.0, 0.62, 0.0, 50.0, 0.0, 100.0)
 	title.modulate.a = 0.0
-	sub.modulate.a = 0.0
 	var tw := create_tween()
-	tw.tween_property(title, "modulate:a", 1.0, 0.9)
-	tw.parallel().tween_property(sub, "modulate:a", 1.0, 1.2)
-	tw.tween_interval(1.3)
-	tw.tween_property(title, "modulate:a", 0.0, 0.6)
-	tw.parallel().tween_property(sub, "modulate:a", 0.0, 0.6)
+	tw.tween_property(title, "modulate:a", 1.0, 1.0)
+	tw.tween_interval(1.2)
+	tw.tween_property(title, "modulate:a", 0.0, 0.7)
 	await tw.finished
 	title.queue_free()
-	sub.queue_free()
 	intro_running = false
 	if str(profile.get("name", "")) == "":
 		go("setup")
@@ -422,7 +461,7 @@ func _home_back() -> void:
 			toast_msg("Press back %d more time%s to leave" % [left, "" if left == 1 else "s"], 1.6)
 			return
 		_back_count = 0
-	confirm("Leave The Light?", "Your light will be waiting for you.", "Leave", "Stay", _leave)
+	confirm("Leave The Light?", "Nur will be waiting for you.", "Leave", "Stay", _leave)
 
 
 func _leave() -> void:
@@ -460,6 +499,35 @@ func info(title: String, body: String, ok_text: String) -> void:
 	ok_b.pressed.connect(close_dialog)
 
 
+## A scrollable panel with rows of [title, description]. Used for the gesture guide and game guide.
+func guide(title: String, rows: Array, ok_text: String = "Got it") -> void:
+	var box: VBoxContainer = _dialog_shell(title, "")
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, minf(760.0, vs().y * 0.6))
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(sc)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 14)
+	sc.add_child(list)
+	for r in rows:
+		var ra: Array = r
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 18)
+		list.add_child(row)
+		var a: Label = UI.label(str(ra[0]), 26, UI.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT)
+		a.custom_minimum_size = Vector2(190, 0)
+		a.autowrap_mode = TextServer.AUTOWRAP_OFF
+		row.add_child(a)
+		var b: Label = UI.label(str(ra[1]), 25, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
+	var ok_b: Button = pill(ok_text, 30, true)
+	ok_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(ok_b)
+	ok_b.pressed.connect(close_dialog)
+
+
 func _dialog_shell(title: String, body: String) -> VBoxContainer:
 	close_dialog()
 	var d := Control.new()
@@ -472,9 +540,9 @@ func _dialog_shell(title: String, body: String) -> VBoxContainer:
 	d.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.09, 0.16, 0.97), Color(1, 1, 1, 0.12), 40, 1, 44, 40))
+	panel.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.09, 0.16, 0.97), Color(1, 1, 1, 0.12), 40, 1, 40, 36))
 	d.add_child(panel)
-	UI.place(panel, 0.08, 0.5, 0.92, 0.5)
+	UI.place(panel, 0.06, 0.5, 0.94, 0.5)
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 22)
@@ -517,7 +585,6 @@ func _js(code: String) -> void:
 
 
 func _fit_web() -> void:
-	# Phones fill the screen; on wide desktop windows keep a centred portrait frame.
 	var w: Window = get_window()
 	var ws: Vector2 = Vector2(w.size)
 	if ws.y > 0.0 and ws.x / ws.y > 0.75:
@@ -544,33 +611,19 @@ func _process(delta: float) -> void:
 			push_error("AUTOTEST stuck at " + _step)
 			get_tree().quit(4)
 	var v: Vector2 = vs()
-	light.bounds = Rect2(Vector2(50, 90), v - Vector2(100, 180))
-	sky_progress = lerpf(sky_progress, sky_progress_target, 1.0 - exp(-0.8 * delta))
-	sky_calm = lerpf(sky_calm, sky_calm_target, 1.0 - exp(-1.0 * delta))
+	light.bounds = Rect2(Vector2(60, 110), v - Vector2(120, 220))
+	sky_progress = lerpf(sky_progress, sky_progress_target, 1.0 - exp(-0.6 * delta))
+	sky_calm = lerpf(sky_calm, sky_calm_target, 1.0 - exp(-0.8 * delta))
+	sky_hope = lerpf(sky_hope, sky_hope_target, 1.0 - exp(-0.25 * delta))
 	sky.set_param("progress", sky_progress)
 	sky.set_param("calm", sky_calm)
+	sky.set_param("hope", sky_hope)
 	sky.set_param("intensity", sky_intensity)
 	sky.set_param("aspect", v.x / maxf(1.0, v.y))
 	sky.set_param("light_uv", Vector2(light.position.x / maxf(1.0, v.x), light.position.y / maxf(1.0, v.y)))
 
 
-# ------------------------------------------------------------------ autotest (Codespaces validation only)
-func sim_touch(pos: Vector2, pressed: bool, index: int = 0) -> void:
-	var e := InputEventScreenTouch.new()
-	e.index = index
-	e.position = pos
-	e.pressed = pressed
-	Input.parse_input_event(e)
-
-
-func sim_drag(pos: Vector2, rel: Vector2, index: int = 0) -> void:
-	var e := InputEventScreenDrag.new()
-	e.index = index
-	e.position = pos
-	e.relative = rel
-	Input.parse_input_event(e)
-
-
+# ------------------------------------------------------------------ autotest (only with --test)
 func step(n: String) -> void:
 	_step = n
 	_step_t = now_s()
@@ -591,9 +644,10 @@ func _run_autotest() -> void:
 		step(n)
 		go(n)
 		await wait(0.5)
-		print("AUTOTEST page ", n)
+		close_dialog()
 		if page.has_method("autotest"):
 			await page.autotest()
+		close_dialog()
 		await wait(0.2)
 	step("back-button")
 	go("talk")
@@ -623,6 +677,8 @@ func _run_autotest() -> void:
 		push_error("AUTOTEST save failed")
 	profile["best"] = 0
 	profile["name"] = ""
+	profile["guide_seen"] = false
+	profile["keep_seen"] = false
 	save_profile()
 	print("AUTOTEST PASS")
 	get_tree().quit(0)

@@ -1,17 +1,18 @@
 extends Control
-## Breathe: guided breathing with the light expanding and resting.
+## Breathe: guided breathing. Nur grows as you breathe in and softens as you breathe out.
+## Haptics: breathe in = pulses that gently build; hold = one soft tap; breathe out = pulses that fade away.
 
 const UI = preload("res://scripts/UI.gd")
 
 const PATTERNS := [
 	{"name": "Calm", "desc": "In 4  ·  Out 6", "steps": [["in", 4.0], ["out", 6.0]]},
-	{"name": "Box", "desc": "In 4  ·  Hold 4  ·  Out 4  ·  Hold 4", "steps": [["in", 4.0], ["hold", 4.0], ["out", 4.0], ["hold2", 4.0]]},
+	{"name": "Box", "desc": "In 4  ·  Hold 4  ·  Out 4  ·  Hold 4", "steps": [["in", 4.0], ["hold", 4.0], ["out", 4.0], ["hold", 4.0]]},
 	{"name": "Relax", "desc": "In 4  ·  Hold 7  ·  Out 8", "steps": [["in", 4.0], ["hold", 7.0], ["out", 8.0]]},
 	{"name": "Balance", "desc": "In 5  ·  Out 5", "steps": [["in", 5.0], ["out", 5.0]]},
 ]
 const MINUTES := [1, 3, 5]
-const SMALL := 0.55
-const BIG := 1.5
+const SMALL := 0.6
+const BIG := 1.6
 
 var main
 var state: String = "menu"
@@ -37,6 +38,7 @@ var total_t: float = 0.0
 var total_len: float = 60.0
 var cur_scale: float = SMALL
 var speed: float = 1.0
+var hap_t: float = 0.0
 
 
 func setup(m) -> void:
@@ -49,7 +51,6 @@ func setup(m) -> void:
 	add_child(fx)
 	fx.draw.connect(_draw_fx)
 
-	# ---- menu ----
 	menu_box = VBoxContainer.new()
 	add_child(menu_box)
 	UI.place(menu_box, 0.0, 0.36, 1.0, 1.0, 56.0, 0.0, -56.0, -40.0)
@@ -83,24 +84,23 @@ func setup(m) -> void:
 	start_b.custom_minimum_size = Vector2(0, 92)
 	menu_box.add_child(start_b)
 	start_b.pressed.connect(_begin)
+	menu_box.add_child(UI.label("Tip: you can feel the rhythm through gentle vibration.", 21, UI.C_FAINT))
 
-	# ---- run ----
 	run_box = Control.new()
 	run_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(run_box)
 	run_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	phase_label = UI.label("", 46, UI.C_TEXT)
 	run_box.add_child(phase_label)
-	UI.place(phase_label, 0.0, 0.74, 1.0, 0.74, 40.0, -40.0, -40.0, 40.0)
+	UI.place(phase_label, 0.0, 0.76, 1.0, 0.76, 40.0, -40.0, -40.0, 40.0)
 	count_label = UI.label("", 30, UI.C_MUTED)
 	run_box.add_child(count_label)
-	UI.place(count_label, 0.0, 0.74, 1.0, 0.74, 40.0, 44.0, -40.0, 90.0)
+	UI.place(count_label, 0.0, 0.76, 1.0, 0.76, 40.0, 44.0, -40.0, 90.0)
 	remain_label = UI.label("", 22, UI.C_FAINT)
 	run_box.add_child(remain_label)
 	UI.place(remain_label, 0.0, 1.0, 1.0, 1.0, 40.0, -100.0, -40.0, -60.0)
 	run_box.visible = false
 
-	# ---- done ----
 	done_box = VBoxContainer.new()
 	add_child(done_box)
 	UI.place(done_box, 0.0, 0.58, 1.0, 0.58, 70.0, 0.0, -70.0, 0.0)
@@ -118,7 +118,6 @@ func setup(m) -> void:
 	done_box.add_child(back_b)
 	back_b.pressed.connect(_to_menu)
 	done_box.visible = false
-
 	_to_menu()
 
 
@@ -138,15 +137,16 @@ func _to_menu() -> void:
 	state = "menu"
 	var v: Vector2 = main.vs()
 	main.light.go_to(Vector2(v.x * 0.5, v.y * 0.21))
-	main.light.size_mul = 0.85
+	main.light.size_mul = 0.9
 	main.light.wander = true
 	main.light.wander_radius = 16.0
 	main.light.breathe_speed = 0.7
+	main.light.set_base("calm")
 	menu_box.visible = true
 	run_box.visible = false
 	done_box.visible = false
 	main.sky_calm_target = 0.3
-	main.audio.pad_db = -17.0
+	main.audio.pad_db = -18.0
 
 
 func _begin() -> void:
@@ -163,7 +163,7 @@ func _begin() -> void:
 	run_box.visible = true
 	var v: Vector2 = main.vs()
 	main.light.wander = false
-	main.light.go_to(Vector2(v.x * 0.5, v.y * 0.42))
+	main.light.go_to(Vector2(v.x * 0.5, v.y * 0.44))
 	main.light.size_mul = SMALL
 	main.light.breathe_speed = 0.0
 	main.sky_calm_target = 1.0
@@ -172,21 +172,24 @@ func _begin() -> void:
 
 
 func _enter_phase() -> void:
-	var step: Array = steps[phase_i]
-	var kind: String = step[0]
+	var kind: String = steps[phase_i][0]
 	var text: String = "Breathe in"
+	hap_t = 0.0
 	if kind == "out":
 		text = "Breathe out"
-		main.audio.fx("bowl", -14.0, 0.84)
+		main.light.set_base("love")
+		main.audio.fx("bowl", -15.0, 0.84)
 	elif kind == "in":
-		main.audio.fx("bowl", -12.0, 1.0)
+		main.light.set_base("calm")
+		main.audio.fx("bowl", -13.0, 1.0)
 	else:
 		text = "Hold"
-		main.audio.note(2, -20.0)
+		main.light.set_base("love")
+		main.audio.note(2, -22.0)
+		main.haptic(22, 0.35)
 	phase_label.text = text
 	phase_label.modulate.a = 0.0
 	create_tween().tween_property(phase_label, "modulate:a", 1.0, 0.6)
-	main.haptic(16, 0.3)
 
 
 func _process(delta: float) -> void:
@@ -196,9 +199,8 @@ func _process(delta: float) -> void:
 	var d: float = delta * speed
 	phase_t += d
 	total_t += d
-	var step: Array = steps[phase_i]
-	var kind: String = step[0]
-	var dur: float = float(step[1])
+	var kind: String = steps[phase_i][0]
+	var dur: float = float(steps[phase_i][1])
 	var f: float = clampf(phase_t / dur, 0.0, 1.0)
 	var e: float = 0.5 - 0.5 * cos(f * PI)
 	if kind == "in":
@@ -207,6 +209,15 @@ func _process(delta: float) -> void:
 		cur_scale = lerpf(BIG, SMALL, e)
 	main.light.size_mul = cur_scale
 	main.light.cur_size = cur_scale
+	# breathing haptics
+	hap_t -= d
+	if hap_t <= 0.0 and kind != "hold":
+		if kind == "in":
+			hap_t = lerpf(0.75, 0.22, f)
+			main.haptic(10, lerpf(0.15, 0.6, f))
+		else:
+			hap_t = lerpf(0.28, 0.95, f)
+			main.haptic(10, lerpf(0.5, 0.08, f))
 	count_label.text = str(int(ceil(maxf(0.0, dur - phase_t))))
 	var left: int = int(ceil(maxf(0.0, total_len - total_t)))
 	remain_label.text = "%d:%02d left  ·  back to stop" % [left / 60, left % 60]
@@ -228,26 +239,27 @@ func _finish() -> void:
 	var mins: float = total_t / 60.0
 	main.profile["breath_min"] = float(main.profile.get("breath_min", 0.0)) + mins
 	main.save_profile()
+	var rm: int = maxi(1, int(round(mins)))
 	done_title.text = "Well done, %s." % main.player_name()
-	done_sub.text = "You breathed for %d minute%s. Notice how you feel now." % [int(round(mins)), "" if int(round(mins)) == 1 else "s"]
+	done_sub.text = "You breathed with Nur for %d minute%s. Notice how calm you feel." % [rm, "" if rm == 1 else "s"]
 	var v: Vector2 = main.vs()
 	main.light.go_to(Vector2(v.x * 0.5, v.y * 0.34))
 	main.light.size_mul = 1.0
 	main.light.breathe_speed = 0.6
-	main.light.burst(30)
-	main.audio.chord(3, -12.0)
-	main.haptic(25, 0.4)
+	main.light.set_expr("happy", 2.0)
+	main.light.burst(14)
+	main.audio.fx("chimes", -13.0)
+	main.haptic_named("happy")
 
 
 func _draw_fx() -> void:
 	if state != "run" or main == null:
 		return
 	var lp: Vector2 = main.light.position
-	var step: Array = steps[phase_i]
-	var dur: float = float(step[1])
-	var r: float = 230.0
-	fx.draw_arc(lp, r, 0.0, TAU, 96, Color(1, 1, 1, 0.06), 2.0, true)
-	fx.draw_arc(lp, r, -PI * 0.5, -PI * 0.5 + TAU * clampf(phase_t / dur, 0.0, 1.0), 96, Color(0.75, 0.95, 1.0, 0.45), 3.0, true)
+	var dur: float = float(steps[phase_i][1])
+	var r: float = 240.0
+	fx.draw_arc(lp, r, 0.0, TAU, 96, Color(1, 1, 1, 0.05), 2.0, true)
+	fx.draw_arc(lp, r, -PI * 0.5, -PI * 0.5 + TAU * clampf(phase_t / dur, 0.0, 1.0), 96, Color(0.72, 0.92, 1.0, 0.35), 3.0, true)
 
 
 func on_back() -> bool:

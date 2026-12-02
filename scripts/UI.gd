@@ -107,16 +107,13 @@ static func card(title: String, sub: String, icon_name: String, accent: Color) -
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = 34
 	row.offset_right = -30
-	row.offset_top = 0
-	row.offset_bottom = 0
 	row.add_theme_constant_override("separation", 28)
 	var ring := Control.new()
 	ring.custom_minimum_size = Vector2(84, 84)
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(ring)
-	var ic: Control = icon(icon_name, 84, accent)
-	ring.add_child(ic)
+	ring.add_child(icon(icon_name, 84, accent))
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.alignment = BoxContainer.ALIGNMENT_CENTER

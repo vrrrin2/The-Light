@@ -1,11 +1,11 @@
 # The Light
 
-A calm, living light. Portrait game for Android and the web, made with Godot 4.7.2.
+A calm portrait game for Android and the web, made with Godot 4.7.2. Meet **Nur**, a gentle bluish fireball.
 
-- **Keep It Alive**: energy arrives from the left or right. Tap that side to feed your light.
-- **My Light**: Interact, Breathe and Talk with your light.
-- **Quiet Together**: no goals and no score. Just be here.
+- **Keep It Alive**: feed Nur and watch it grow from a Spark to a Sun. New moves unlock as it grows.
+- **My Light**: Play (gestures), Breathe (guided breathing with haptics) and Talk (Gemini AI, with an offline fallback).
+- **Quiet Together**: no goals. Nur stays beside you as a dawn slowly rises.
 
-Built by GitHub Actions: the APK is under **Actions → latest run → Artifacts → TheLight-APK**, and the web version is published to GitHub Pages.
+APK: GitHub Actions > latest run > Artifacts > TheLight-APK. Web: Firebase Hosting (deployed from Codespaces).
 
-A game by Yeamin Kabir.
+Made by Yeamin Kabir.

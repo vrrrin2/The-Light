@@ -1,4 +1,4 @@
-name: Build The Light
+name: Build The Light APK
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: the-light-build
@@ -28,13 +28,12 @@ jobs:
           java-version: "17"
 
       - name: Cache Godot
-        id: godot-cache
         uses: actions/cache@v4
         with:
           path: ~/godot-cache
-          key: godot-${{ env.GODOT_VERSION }}-android-web-v1
+          key: godot-${{ env.GODOT_VERSION }}-android-v2
 
-      - name: Install Godot and export templates
+      - name: Install Godot and Android export templates
         run: |
           set -e
           mkdir -p ~/godot-cache && cd ~/godot-cache
@@ -48,7 +47,7 @@ jobs:
           fi
           if [ ! -f templates/version.txt ]; then
             curl -fsSL --retry 3 -o tpl.tpz "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
-            unzip -q -o tpl.tpz 'templates/version.txt' 'templates/android_*' 'templates/web_nothreads_*' || unzip -q -o tpl.tpz
+            unzip -q -o tpl.tpz 'templates/version.txt' 'templates/android_*' || unzip -q -o tpl.tpz
             rm -f tpl.tpz
           fi
           TPL="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
@@ -56,7 +55,19 @@ jobs:
           cp -r templates/* "$TPL/"
           mkdir -p ~/bin && cp godot ~/bin/godot
           echo "$HOME/bin" >> "$GITHUB_PATH"
-          ls "$TPL"
+
+      - name: Add Gemini key from repository secret
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          GEMINI_MODE: ${{ secrets.GEMINI_MODE }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+        run: |
+          if [ -n "$GEMINI_KEY" ]; then
+            printf 'extends RefCounted\nconst KEY := "%s"\nconst MODE := "%s"\nconst MODEL := "%s"\n' "$GEMINI_KEY" "${GEMINI_MODE:-header}" "${GEMINI_MODEL:-}" > scripts/AiKey.gd
+            echo "AI key added"
+          else
+            echo "No GEMINI_KEY secret - Talk will use offline replies"
+          fi
 
       - name: Configure Android SDK and signing
         run: |
@@ -67,7 +78,6 @@ jobs:
             printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$SDK" "$JAVA_HOME" > ~/.config/godot/$f
           done
           if [ ! -f keys/the_light.keystore ]; then
-            echo "No committed keystore found - creating a temporary one (you will need to uninstall the old app before installing this APK)."
             mkdir -p keys
             keytool -genkeypair -keystore keys/the_light.keystore -alias thelight -keyalg RSA -keysize 2048 -validity 10000 -storepass thelight2026 -keypass thelight2026 -dname "CN=The Light, O=Yeamin Kabir, C=BD"
           fi
@@ -85,35 +95,8 @@ jobs:
           test -s build/the-light.apk
           ls -la build
 
-      - name: Export Web
-        run: |
-          mkdir -p build/web
-          godot --headless --path . --export-release "Web" build/web/index.html || echo "Godot returned $?"
-          test -s build/web/index.html
-          cp build/the-light.apk build/web/the-light.apk
-          touch build/web/.nojekyll
-          ls -la build/web
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: TheLight-APK
           path: build/the-light.apk
-
-      - name: Upload web build (ZIP)
-        uses: actions/upload-artifact@v4
-        with:
-          name: TheLight-Web
-          path: build/web
-
-      - name: Publish web version to gh-pages branch
-        run: |
-          set -e
-          cd build/web
-          git init -q -b gh-pages
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add -A
-          git commit -q -m "The Light web build ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
-          echo "Web: https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/"

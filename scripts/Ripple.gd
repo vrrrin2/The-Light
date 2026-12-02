@@ -2,7 +2,7 @@ extends Node2D
 ## A soft expanding ring used for touch feedback.
 
 var r: float = 8.0
-var a: float = 0.7
+var a: float = 0.5
 var col: Color = Color(0.7, 0.9, 1.0)
 var w: float = 2.0
 

@@ -1,5 +1,5 @@
 extends Node
-## Calm sound: glass chimes, water drops, singing bowl and two seamless ambient pads.
+## Meditation sound: soft chimes, singing bowl, water, a low drone and an airy shimmer.
 
 var players: Array[AudioStreamPlayer] = []
 var idx: int = 0
@@ -21,7 +21,7 @@ func _ready() -> void:
 		var path: String = "res://audio/note_%d.wav" % i
 		if ResourceLoader.exists(path):
 			notes.append(load(path))
-	for k in ["drop", "whoosh", "fade", "heart", "bowl"]:
+	for k in ["drop", "whoosh", "fade", "heart", "bowl", "chimes"]:
 		var p2: String = "res://audio/%s.wav" % k
 		if ResourceLoader.exists(p2):
 			sfx[k] = load(p2)
@@ -80,27 +80,27 @@ func play(st: AudioStream, vol: float = -6.0, pitch: float = 1.0, pan: float = 0
 	pl.play()
 
 
-func note(i: int, vol: float = -8.0, pan: float = 0.0, pitch: float = 1.0) -> void:
+func note(i: int, vol: float = -10.0, pan: float = 0.0, pitch: float = 1.0) -> void:
 	if notes.is_empty():
 		return
 	play(notes[clampi(i, 0, notes.size() - 1)], vol, pitch, pan)
 
 
-func fx(fx_name: String, vol: float = -8.0, pitch: float = 1.0, pan: float = 0.0) -> void:
+func fx(fx_name: String, vol: float = -10.0, pitch: float = 1.0, pan: float = 0.0) -> void:
 	if sfx.has(fx_name):
 		play(sfx[fx_name], vol, pitch, pan)
 
 
-func chord(base: int, vol: float = -12.0) -> void:
+func chord(base: int, vol: float = -13.0) -> void:
 	note(base, vol)
-	note(base + 2, vol - 2.0)
-	note(base + 4, vol - 4.0)
+	note(base + 2, vol - 3.0)
+	note(base + 4, vol - 5.0)
 
 
 func _process(delta: float) -> void:
 	var t1: float = pad_db if music_on else -80.0
 	var t2: float = pad2_db if music_on else -80.0
 	if pad != null:
-		pad.volume_db = move_toward(pad.volume_db, t1, delta * 14.0)
+		pad.volume_db = move_toward(pad.volume_db, t1, delta * 10.0)
 	if pad2 != null:
-		pad2.volume_db = move_toward(pad2.volume_db, t2, delta * 10.0)
+		pad2.volume_db = move_toward(pad2.volume_db, t2, delta * 8.0)

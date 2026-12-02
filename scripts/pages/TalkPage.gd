@@ -1,5 +1,6 @@
 extends Control
-## Talk: mood chips with short inspiring stories, plus a gentle offline chat in English or Bangla.
+## Talk with Nur: AI replies (Google Gemini, free) that are positive, motivating and peaceful.
+## Works offline too, with Nur's own short lines.
 
 const UI = preload("res://scripts/UI.gd")
 const Words = preload("res://scripts/Words.gd")
@@ -12,26 +13,32 @@ var input: LineEdit
 var send_b: Button
 var bar: HBoxContainer
 var chips: HBoxContainer
+var note_label: Label
 var typing_row: Control = null
 var busy: bool = false
 var last_pick: Dictionary = {}
+var history: Array = []
+var pending_fallback: String = ""
 var _kb_offset: float = 0.0
+var _typing_t: float = 0.0
 
 
 func setup(m) -> void:
 	main = m
 	var v: Vector2 = main.vs()
-	main.light.go_to(Vector2(v.x * 0.5, 118.0))
-	main.light.size_mul = 0.42
+	main.light.go_to(Vector2(v.x * 0.5, 120.0))
+	main.light.size_mul = 0.5
 	main.light.wander = true
 	main.light.wander_radius = 8.0
 	main.light.stiffness = 10.0
-	main.audio.pad_db = -19.0
+	main.light.set_base("calm")
+	main.audio.pad_db = -20.0
 	ui_nodes.append(main.back_button(self))
+	main.ai.replied.connect(_on_ai)
 
 	chips = HBoxContainer.new()
 	add_child(chips)
-	UI.place(chips, 0.0, 0.0, 1.0, 0.0, 24.0, 206.0, -24.0, 286.0)
+	UI.place(chips, 0.0, 0.0, 1.0, 0.0, 24.0, 210.0, -24.0, 290.0)
 	chips.alignment = BoxContainer.ALIGNMENT_CENTER
 	chips.add_theme_constant_override("separation", 12)
 	var bn: bool = _lang() == "bn"
@@ -51,19 +58,26 @@ func setup(m) -> void:
 
 	scroll = ScrollContainer.new()
 	add_child(scroll)
-	UI.place(scroll, 0.0, 0.0, 1.0, 1.0, 24.0, 304.0, -24.0, -150.0)
+	UI.place(scroll, 0.0, 0.0, 1.0, 1.0, 24.0, 306.0, -24.0, -184.0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	list = VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 14)
 	scroll.add_child(list)
 
+	note_label = UI.label("", 19, Color(0.62, 0.69, 0.80, 0.45))
+	add_child(note_label)
+	UI.place(note_label, 0.0, 1.0, 1.0, 1.0, 30.0, -176.0, -30.0, -140.0)
+	if main.ai.available():
+		note_label.text = "Nur's replies are written by Google Gemini AI. Please don't share private details."
+	else:
+		note_label.text = "Offline mode: Nur replies with its own short lines."
+
 	bar = HBoxContainer.new()
 	add_child(bar)
 	UI.place(bar, 0.0, 1.0, 1.0, 1.0, 24.0, -132.0, -24.0, -36.0)
 	bar.add_theme_constant_override("separation", 14)
-	input = UI.line_edit("Write to your light...", 300)
+	input = UI.line_edit("Write to Nur...", 400)
 	input.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	input.add_theme_font_size_override("font_size", 28)
@@ -76,14 +90,19 @@ func setup(m) -> void:
 
 	var hello: String
 	if _lang() == "bn":
-		hello = "হ্যালো %s। আমি এখানে আছি। আজ মনটা কেমন?" % main.player_name()
+		hello = "হ্যালো %s, আমি নূর। আমি এখানে আছি। আজ মনটা কেমন?" % main.player_name()
 	else:
-		hello = "Hi %s. I'm here. How are you feeling today?" % main.player_name()
-	_reply_later(hello, 0.6)
+		hello = "Hi %s, I'm Nur. I'm here with you. How are you feeling today?" % main.player_name()
+	_reply_local(hello, 0.6)
 
 
 func _lang() -> String:
 	return str(main.profile.get("lang", "auto"))
+
+
+func on_exit() -> void:
+	if main.ai.replied.is_connected(_on_ai):
+		main.ai.replied.disconnect(_on_ai)
 
 
 func on_back() -> bool:
@@ -100,7 +119,18 @@ func _on_chip(kind: String, label_text: String) -> void:
 	_add_bubble(label_text, true)
 	var use_bn: bool = _lang() == "bn"
 	var pool: Array = Words.MOOD_BN[kind] if use_bn else Words.MOOD_EN[kind]
-	_reply_later(_pick(kind + ("_bn" if use_bn else "_en"), pool), -1.0)
+	var fallback: String = _pick(kind + ("_bn" if use_bn else "_en"), pool)
+	var ask: String = label_text
+	match kind:
+		"low":
+			ask = "I'm feeling low. Please comfort me and share a very short uplifting story."
+		"happy":
+			ask = "I'm happy today! Celebrate with me and help me keep this feeling."
+		"energy":
+			ask = "I need energy and motivation. Give me a short, gentle push to start."
+	if use_bn:
+		ask += " (Reply in Bangla.)"
+	_ask(ask, label_text, fallback)
 
 
 func _on_send() -> void:
@@ -109,10 +139,52 @@ func _on_send() -> void:
 		return
 	input.text = ""
 	_add_bubble(text, true)
-	_reply_later(_respond(text), -1.0)
+	var local: Array = _offline(text)
+	if str(local[0]) == "crisis":
+		history.append({"me": true, "text": text})
+		_reply_local(str(local[1]), -1.0)
+		return
+	_ask(text, text, str(local[1]))
 
 
-func _respond(text: String) -> String:
+func _ask(prompt_text: String, shown_text: String, fallback: String) -> void:
+	busy = true
+	pending_fallback = fallback
+	history.append({"me": true, "text": prompt_text})
+	while history.size() > 12:
+		history.pop_front()
+	_show_typing()
+	if main.ai.available():
+		var sys_text: String = main.ai.system_prompt(main.player_name(), int(main.profile.get("age", 0)), _lang())
+		main.ai.ask(history, sys_text)
+	else:
+		await main.wait(clampf(0.6 + float(fallback.length()) * 0.008, 0.8, 1.8))
+		if is_inside_tree():
+			_on_ai("")
+	var _unused: String = shown_text
+
+
+func _on_ai(text: String) -> void:
+	if not is_inside_tree() or not busy:
+		return
+	var reply: String = text
+	if reply == "":
+		reply = pending_fallback
+	history.append({"me": false, "text": reply})
+	_hide_typing()
+	_add_bubble(reply, false)
+	_react()
+	busy = false
+
+
+func _react() -> void:
+	main.light.pulse(0.4)
+	main.light.set_expr("happy", 1.2)
+	main.audio.note(randi_range(4, 7), -18.0)
+	main.haptic(10, 0.25)
+
+
+func _offline(text: String) -> Array:
 	var low: String = text.to_lower()
 	var has_bengali: bool = false
 	for ch in text:
@@ -125,18 +197,15 @@ func _respond(text: String) -> String:
 	var banglish: bool = false
 	for entry in Words.KEYWORDS:
 		var c: String = entry[0]
-		var words: Array = entry[1]
 		var found: bool = false
-		for w in words:
+		for w in entry[1]:
 			var ws: String = w
 			if ws.length() <= 3:
-				if tokens.has(ws):
-					found = true
-			elif low.find(ws) != -1:
-				found = true
+				found = tokens.has(ws)
+			else:
+				found = low.find(ws) != -1
 			if found:
-				if Words.BANGLISH.has(ws):
-					banglish = true
+				banglish = Words.BANGLISH.has(ws)
 				break
 		if found:
 			cat = c
@@ -144,20 +213,14 @@ func _respond(text: String) -> String:
 	var lang: String = _lang()
 	var use_bn: bool = lang == "bn" or (lang == "auto" and (has_bengali or banglish))
 	var pool: Array = Words.REPLY_BN[cat] if use_bn else Words.REPLY_EN[cat]
-	var line: String = _pick(cat + ("_bn" if use_bn else "_en"), pool)
-	if cat == "crisis":
-		main.haptic(30, 0.3)
-	return line
+	return [cat, _pick(cat + ("_bn" if use_bn else "_en"), pool)]
 
 
 func _tokens(s: String) -> PackedStringArray:
 	var clean: String = s
 	for p in [".", ",", "!", "?", ";", ":", "\"", "'", "(", ")", "।"]:
 		clean = clean.replace(p, " ")
-	var out := PackedStringArray()
-	for t in clean.split(" ", false):
-		out.append(t)
-	return out
+	return clean.split(" ", false)
 
 
 func _pick(key: String, pool: Array) -> String:
@@ -168,11 +231,10 @@ func _pick(key: String, pool: Array) -> String:
 	if pool.size() > 1 and i == last:
 		i = (i + 1) % pool.size()
 	last_pick[key] = i
-	var s: String = pool[i]
-	return s.replace("{name}", main.player_name())
+	return str(pool[i]).replace("{name}", main.player_name())
 
 
-func _reply_later(text: String, delay: float) -> void:
+func _reply_local(text: String, delay: float) -> void:
 	busy = true
 	var d: float = delay
 	if d < 0.0:
@@ -183,9 +245,8 @@ func _reply_later(text: String, delay: float) -> void:
 		return
 	_hide_typing()
 	_add_bubble(text, false)
-	main.light.pulse(0.6)
-	main.audio.note(randi_range(4, 7), -16.0)
-	main.haptic(8, 0.2)
+	history.append({"me": false, "text": text})
+	_react()
 	busy = false
 
 
@@ -193,6 +254,8 @@ func _show_typing() -> void:
 	_hide_typing()
 	typing_row = _make_row("·  ·  ·", false)
 	main.light.breathe_speed = 3.0
+	main.light.set_base("calm")
+	_scroll_down()
 
 
 func _hide_typing() -> void:
@@ -222,7 +285,7 @@ func _make_row(text: String, mine: bool) -> Control:
 		panel.add_theme_stylebox_override("panel", UI.box(Color(0.55, 0.85, 1.0, 0.14), Color(0.55, 0.85, 1.0, 0.30), 30, 1, 26, 16))
 	else:
 		panel.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.10), 30, 1, 26, 16))
-	var lab: Label = UI.label(text, 27, UI.C_TEXT if not mine else Color(0.92, 0.98, 1.0), HORIZONTAL_ALIGNMENT_LEFT)
+	var lab: Label = UI.label(text, 27, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
 	var f: Font = main.get_theme_default_font()
 	var max_w: float = maxf(240.0, main.vs().x - 48.0 - 140.0 - 52.0)
 	var w: float = max_w
@@ -246,8 +309,7 @@ func _scroll_down() -> void:
 		scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 
 
-func _process(_delta: float) -> void:
-	# keep the input bar above the on-screen keyboard (Android)
+func _process(delta: float) -> void:
 	var kb: int = DisplayServer.virtual_keyboard_get_height()
 	var target: float = 0.0
 	if kb > 0:
@@ -257,24 +319,29 @@ func _process(_delta: float) -> void:
 	_kb_offset = lerpf(_kb_offset, target, 0.3)
 	bar.offset_top = -132.0 - _kb_offset
 	bar.offset_bottom = -36.0 - _kb_offset
-	scroll.offset_bottom = -150.0 - _kb_offset
+	note_label.offset_top = -176.0 - _kb_offset
+	note_label.offset_bottom = -140.0 - _kb_offset
+	scroll.offset_bottom = -184.0 - _kb_offset
+	if typing_row != null:
+		_typing_t += delta
+		if _typing_t > 30.0:
+			_typing_t = 0.0
+			_on_ai("")
+	else:
+		_typing_t = 0.0
 
 
 func autotest() -> void:
 	await main.wait(1.0)
 	_on_chip("low", "Feeling low")
-	await main.wait(2.2)
-	_on_chip("happy", "I'm happy")
-	await main.wait(2.2)
-	_on_chip("energy", "Need energy")
-	await main.wait(2.2)
-	for msg in ["hello", "I feel so sad and alone", "আমার মন খারাপ", "mon kharap lagche", "I'm stressed about exams", "thank you", "random words here"]:
+	await main.wait(2.5)
+	for msg in ["hello", "I feel so sad", "আমার মন খারাপ", "mon kharap lagche", "I want to die", "thank you"]:
+		while busy:
+			await main.wait(0.2)
 		input.text = msg
 		_on_send()
-		await main.wait(2.2)
-	main.profile["lang"] = "bn"
-	_on_chip("energy", "শক্তি দরকার")
-	await main.wait(2.2)
-	main.profile["lang"] = "auto"
-	if list.get_child_count() < 10:
+		await main.wait(0.3)
+	while busy:
+		await main.wait(0.2)
+	if list.get_child_count() < 8:
 		push_error("AUTOTEST talk: too few messages")

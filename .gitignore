@@ -4,3 +4,8 @@ build/
 .tl_logs/
 *.tmp
 TheLight_V*.sh
+The_Light_Visual_Asset_Pack*.zip
+.firebase/
+firebase-debug.log
+scripts/AiKey.gd
+scripts/AiKey.gd.uid

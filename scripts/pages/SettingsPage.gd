@@ -1,7 +1,9 @@
 extends Control
-## Settings: profile, sound, music, haptics, talk language, colour and About.
+## Settings: profile, sound, music, haptics, talk language, colour, journey and About.
 
 const UI = preload("res://scripts/UI.gd")
+
+const LANGS := [["auto", "Auto"], ["en", "English"], ["bn", "বাংলা"]]
 
 var main
 var name_edit: LineEdit
@@ -10,14 +12,13 @@ var lang_btns: Array = []
 var theme_btns: Array = []
 var toggles: Dictionary = {}
 
-const LANGS := [["auto", "Auto"], ["en", "English"], ["bn", "বাংলা"]]
-
 
 func setup(m) -> void:
 	main = m
 	var v: Vector2 = main.vs()
 	main.light.go_to(Vector2(v.x * 0.86, 86.0))
-	main.light.size_mul = 0.3
+	main.light.size_mul = 0.35
+	main.light.set_base("calm")
 	main.back_button(self)
 	var title: Label = UI.label("Settings", 36, UI.C_TEXT)
 	add_child(title)
@@ -48,8 +49,8 @@ func setup(m) -> void:
 
 	_section(col, "Feel")
 	_toggle(col, "sound", "Sound effects")
-	_toggle(col, "music", "Ambient music")
-	_toggle(col, "haptics", "Haptic feedback")
+	_toggle(col, "music", "Calm music")
+	_toggle(col, "haptics", "Vibration")
 
 	_section(col, "Talk language")
 	var lrow := HBoxContainer.new()
@@ -68,8 +69,9 @@ func setup(m) -> void:
 	var trow := HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 12)
 	col.add_child(trow)
-	for i in range(main.themes().size()):
-		var td: Dictionary = main.themes()[i]
+	var ths: Array = main.themes()
+	for i in range(ths.size()):
+		var td: Dictionary = ths[i]
 		var b2: Button = main.pill(str(td["name"]), 26, int(main.profile.get("theme", 0)) == i)
 		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b2.custom_minimum_size = Vector2(0, 76)
@@ -77,7 +79,7 @@ func setup(m) -> void:
 		b2.pressed.connect(_pick_theme.bind(i))
 		theme_btns.append(b2)
 
-	_section(col, "Your journey")
+	_section(col, "Your journey with Nur")
 	var stats: String = "Best score  %d\nBreathing  %d min\nQuiet together  %d min\nGames played  %d" % [
 		int(main.profile.get("best", 0)),
 		int(round(float(main.profile.get("breath_min", 0.0)))),
@@ -89,8 +91,10 @@ func setup(m) -> void:
 	_section(col, "About")
 	col.add_child(UI.label("The Light", 34, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT))
 	col.add_child(UI.label("Version %s" % main.version(), 24, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
-	col.add_child(UI.label("A game by Yeamin Kabir", 24, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
-	col.add_child(UI.label("Made with Godot Engine. Your name, age and chats stay on this device.", 22, UI.C_FAINT, HORIZONTAL_ALIGNMENT_LEFT))
+	col.add_child(UI.label("Made by Yeamin Kabir", 24, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+	var ai_line: String = "Talk: Google Gemini AI (needs internet)" if main.ai.available() else "Talk: offline mode"
+	col.add_child(UI.label(ai_line, 22, UI.C_FAINT, HORIZONTAL_ALIGNMENT_LEFT))
+	col.add_child(UI.label("Your name and age stay on this device. Gesture guide: tap ? in Play.", 22, UI.C_FAINT, HORIZONTAL_ALIGNMENT_LEFT))
 	var pad := Control.new()
 	pad.custom_minimum_size = Vector2(0, 60)
 	col.add_child(pad)
@@ -109,14 +113,10 @@ func _toggle(col: VBoxContainer, key: String, text: String) -> void:
 	b.focus_mode = Control.FOCUS_NONE
 	b.button_pressed = bool(main.profile.get(key, true))
 	b.add_theme_font_size_override("font_size", 28)
-	b.add_theme_color_override("font_color", UI.C_TEXT)
-	b.add_theme_color_override("font_pressed_color", UI.C_TEXT)
-	b.add_theme_color_override("font_hover_color", UI.C_TEXT)
-	b.add_theme_color_override("font_hover_pressed_color", UI.C_TEXT)
-	b.add_theme_stylebox_override("normal", UI.box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.08), 26, 1, 26, 18))
-	b.add_theme_stylebox_override("hover", UI.box(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.10), 26, 1, 26, 18))
-	b.add_theme_stylebox_override("pressed", UI.box(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.10), 26, 1, 26, 18))
-	b.add_theme_stylebox_override("hover_pressed", UI.box(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.10), 26, 1, 26, 18))
+	for cn in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(cn, UI.C_TEXT)
+	for sn in ["normal", "hover", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(sn, UI.box(Color(1, 1, 1, 0.045), Color(1, 1, 1, 0.09), 26, 1, 26, 18))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.custom_minimum_size = Vector2(0, 84)
 	col.add_child(b)
@@ -145,12 +145,11 @@ func _save_profile() -> void:
 	name_edit.release_focus()
 	age_edit.release_focus()
 	main.toast_msg("Saved. Hello, %s." % n)
-	main.light.pulse(0.8)
+	main.light.set_expr("happy", 1.2)
 
 
 func _pick_lang(i: int) -> void:
-	var ld: Array = LANGS[i]
-	main.profile["lang"] = str(ld[0])
+	main.profile["lang"] = str(LANGS[i][0])
 	main.save_profile()
 	for k in range(lang_btns.size()):
 		UI.style_pill(lang_btns[k], k == i)
@@ -160,7 +159,7 @@ func _pick_theme(i: int) -> void:
 	main.profile["theme"] = i
 	main.apply_settings()
 	main.save_profile()
-	main.light.burst(24)
+	main.light.set_expr("happy", 1.0)
 	for k in range(theme_btns.size()):
 		UI.style_pill(theme_btns[k], k == i)
 

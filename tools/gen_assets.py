@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""The Light - generates calm audio and the app icon using only the Python standard library."""
-import math, os, random, struct, wave, zlib, sys
+"""The Light - generates meditation-style sounds (Python standard library only)."""
+import math, os, random, struct, wave, sys
 
 ROOT = sys.argv[1] if len(sys.argv) > 1 else "."
 AUD = os.path.join(ROOT, "audio")
-ART = os.path.join(ROOT, "art")
 os.makedirs(AUD, exist_ok=True)
-os.makedirs(ART, exist_ok=True)
 SR = 22050
 random.seed(7)
 
@@ -16,8 +14,7 @@ def write_wav(name, samples, peak=0.85):
     g = peak / m
     data = bytearray()
     for s in samples:
-        v = int(max(-1.0, min(1.0, s * g)) * 32767)
-        data += struct.pack("<h", v)
+        data += struct.pack("<h", int(max(-1.0, min(1.0, s * g)) * 32767))
     with wave.open(os.path.join(AUD, name), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
@@ -25,11 +22,10 @@ def write_wav(name, samples, peak=0.85):
         w.writeframes(bytes(data))
 
 
-def reverb(x, wet=0.28):
-    """Small Schroeder reverb: 4 combs + 2 allpasses. Gives chimes a soft, spacious tail."""
+def reverb(x, wet=0.3):
     n = len(x)
     out = [0.0] * n
-    for d, fb in ((1116, 0.80), (1188, 0.79), (1277, 0.78), (1356, 0.77)):
+    for d, fb in ((1116, 0.82), (1188, 0.81), (1277, 0.80), (1356, 0.79)):
         d = int(d * SR / 44100)
         buf = [0.0] * n
         for i in range(n):
@@ -47,89 +43,99 @@ def reverb(x, wet=0.28):
     return [x[i] * (1.0 - wet) + out[i] * wet for i in range(n)]
 
 
-def chime(freq, dur=1.7):
+def soft_chime(freq, dur=2.4):
+    """Wind-chime / small bowl tone: soft attack, long gentle decay, few overtones."""
     n = int(SR * dur)
     s = []
     for i in range(n):
         t = i / SR
-        a = min(1.0, t / 0.006) * math.exp(-t * 2.6)
+        a = min(1.0, t / 0.025) * math.exp(-t * 1.6)
         v = (math.sin(2 * math.pi * freq * t)
-             + 0.22 * math.sin(2 * math.pi * freq * 2.0 * t) * math.exp(-t * 3.5)
-             + 0.07 * math.sin(2 * math.pi * freq * 2.76 * t) * math.exp(-t * 5.0)
-             + 0.05 * math.sin(2 * math.pi * freq * 3.0 * t) * math.exp(-t * 6.0))
+             + 0.30 * math.sin(2 * math.pi * freq * 1.003 * t)
+             + 0.10 * math.sin(2 * math.pi * freq * 2.0 * t) * math.exp(-t * 3.0)
+             + 0.04 * math.sin(2 * math.pi * freq * 2.76 * t) * math.exp(-t * 4.0))
         s.append(v * a)
-    return reverb(s, 0.3)
+    return reverb(s, 0.35)
 
 
-# Pentatonic notes (C major pentatonic, warm register)
-NOTES = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00]
+# Pentatonic, warm register (meditation chimes)
+NOTES = [196.00, 220.00, 261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25]
 for i, f in enumerate(NOTES):
-    write_wav("note_%d.wav" % i, chime(f), 0.7)
+    write_wav("note_%d.wav" % i, soft_chime(f), 0.6)
 
-# Water drop
-n = int(SR * 0.5)
+# Soft water drop
+n = int(SR * 0.6)
 s = []
 for i in range(n):
     t = i / SR
-    f = 620 + 900 * math.exp(-t * 38)
-    a = min(1.0, t / 0.002) * math.exp(-t * 11)
+    f = 420 + 520 * math.exp(-t * 30)
+    a = min(1.0, t / 0.004) * math.exp(-t * 9)
     s.append(math.sin(2 * math.pi * f * t) * a)
-write_wav("drop.wav", reverb(s, 0.25), 0.55)
+write_wav("drop.wav", reverb(s, 0.35), 0.45)
 
-# Soft whoosh (filtered noise swell)
-n = int(SR * 0.7)
+# Breath of wind
+n = int(SR * 1.2)
 s = []
 lp = 0.0
 for i in range(n):
     t = i / SR
-    env = math.sin(math.pi * min(1.0, t / 0.7)) ** 2
-    cut = 0.04 + 0.10 * env
-    lp += cut * (random.uniform(-1, 1) - lp)
+    env = math.sin(math.pi * min(1.0, t / 1.2)) ** 2
+    lp += (0.03 + 0.06 * env) * (random.uniform(-1, 1) - lp)
     s.append(lp * env)
-write_wav("whoosh.wav", s, 0.35)
+write_wav("whoosh.wav", s, 0.30)
 
-# Gentle fading tone for a miss (never a buzzer)
-n = int(SR * 1.4)
+# Gentle descending tone (never a buzzer)
+n = int(SR * 1.8)
 s = []
 for i in range(n):
     t = i / SR
-    f = 329.63 if t < 0.22 else 261.63
-    a = min(1.0, t / 0.01) * math.exp(-t * 2.2)
-    s.append((math.sin(2 * math.pi * f * t) + 0.15 * math.sin(2 * math.pi * f * 2 * t)) * a)
-write_wav("fade.wav", reverb(s, 0.35), 0.45)
+    f = 293.66 if t < 0.3 else 220.0
+    a = min(1.0, t / 0.03) * math.exp(-t * 1.8)
+    s.append(math.sin(2 * math.pi * f * t) * a)
+write_wav("fade.wav", reverb(s, 0.4), 0.35)
 
-# Heartbeat (lub-dub)
+# Soft heartbeat
 n = int(SR * 0.9)
 s = []
 for i in range(n):
     t = i / SR
     v = 0.0
-    for start, amp in ((0.0, 1.0), (0.22, 0.7)):
+    for start, amp in ((0.0, 1.0), (0.24, 0.6)):
         tt = t - start
         if tt >= 0:
-            v += amp * math.sin(2 * math.pi * (55 + 25 * math.exp(-tt * 30)) * tt) * math.exp(-tt * 16) * min(1.0, tt / 0.004)
+            v += amp * math.sin(2 * math.pi * (52 + 18 * math.exp(-tt * 30)) * tt) * math.exp(-tt * 14) * min(1.0, tt / 0.008)
     s.append(v)
-write_wav("heart.wav", s, 0.6)
+write_wav("heart.wav", s, 0.5)
 
-# Singing bowl (breathing cue)
-n = int(SR * 3.2)
+# Singing bowl
+n = int(SR * 4.0)
 s = []
 for i in range(n):
     t = i / SR
-    a = min(1.0, t / 0.03) * math.exp(-t * 1.1)
-    v = (math.sin(2 * math.pi * 196.0 * t)
-         + 0.5 * math.sin(2 * math.pi * 197.4 * t)
-         + 0.25 * math.sin(2 * math.pi * 196.0 * 2.71 * t) * math.exp(-t * 1.5)
-         + 0.12 * math.sin(2 * math.pi * 196.0 * 5.2 * t) * math.exp(-t * 2.5))
+    a = min(1.0, t / 0.05) * math.exp(-t * 0.9)
+    v = (math.sin(2 * math.pi * 174.0 * t)
+         + 0.55 * math.sin(2 * math.pi * 175.3 * t)
+         + 0.22 * math.sin(2 * math.pi * 174.0 * 2.71 * t) * math.exp(-t * 1.3)
+         + 0.08 * math.sin(2 * math.pi * 174.0 * 5.2 * t) * math.exp(-t * 2.2))
     s.append(v * a)
-write_wav("bowl.wav", reverb(s, 0.25), 0.6)
+write_wav("bowl.wav", reverb(s, 0.3), 0.55)
 
-# Seamless ambient pads (frequencies rounded so every partial completes whole cycles in the loop)
+# Wind chimes cluster
+n = int(SR * 3.0)
+s = [0.0] * n
+for k, f in enumerate((523.25, 659.25, 783.99, 587.33)):
+    st = int(SR * (0.0 + k * 0.17 + random.uniform(0, 0.05)))
+    for i in range(st, n):
+        t = (i - st) / SR
+        s[i] += 0.6 * math.sin(2 * math.pi * f * t) * min(1.0, t / 0.01) * math.exp(-t * 2.2)
+write_wav("chimes.wav", reverb(s, 0.4), 0.4)
+
+# Seamless drones (whole cycles in the loop length)
 L = 16.0
 def loopf(f):
     return round(f * L) / L
 
-def pad(freqs, amps, lfo_cycles, name, peak):
+def drone(freqs, amps, lfo, name, peak):
     n = int(SR * L)
     s = []
     fs = [loopf(f) for f in freqs]
@@ -137,76 +143,13 @@ def pad(freqs, amps, lfo_cycles, name, peak):
         t = i / SR
         v = 0.0
         for k, (f, a) in enumerate(zip(fs, amps)):
-            l = 0.6 + 0.4 * math.sin(2 * math.pi * (lfo_cycles[k % len(lfo_cycles)] / L) * t + k * 1.7)
-            v += a * l * (math.sin(2 * math.pi * f * t) + 0.12 * math.sin(2 * math.pi * 2 * f * t))
+            l = 0.65 + 0.35 * math.sin(2 * math.pi * (lfo[k % len(lfo)] / L) * t + k * 1.7)
+            v += a * l * math.sin(2 * math.pi * f * t)
         s.append(v)
     write_wav(name, s, peak)
 
-pad([130.81, 196.00, 293.66, 329.63], [1.0, 0.7, 0.45, 0.35], [1, 2, 3, 2], "pad.wav", 0.5)
-pad([440.00, 659.25, 587.33, 783.99], [0.6, 0.45, 0.35, 0.25], [2, 3, 1, 4], "pad2.wav", 0.35)
+drone([110.0, 110.5, 165.0, 220.0, 330.0], [1.0, 0.8, 0.45, 0.30, 0.12], [1, 2, 1, 3, 2], "pad.wav", 0.45)
+drone([440.0, 554.37, 659.25, 880.0], [0.5, 0.35, 0.3, 0.12], [2, 3, 1, 4], "pad2.wav", 0.25)
 
 
-# ---------- Icon (pure Python PNG) ----------
-def write_png(path, w, h, pixel):
-    raw = bytearray()
-    for y in range(h):
-        raw.append(0)
-        for x in range(w):
-            r, g, b, a = pixel(x, y)
-            raw += bytes((r, g, b, a))
-    def chunk(t, d):
-        c = struct.pack(">I", len(d)) + t + d
-        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-    png += chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
-    with open(path, "wb") as f:
-        f.write(png)
-
-def clamp8(v):
-    return max(0, min(255, int(v)))
-
-def bg_px(x, y, w, h):
-    u, v = x / w, y / h
-    top = (6, 11, 26)
-    bot = (14, 22, 46)
-    r = top[0] + (bot[0] - top[0]) * v
-    g = top[1] + (bot[1] - top[1]) * v
-    b = top[2] + (bot[2] - top[2]) * v
-    d = math.hypot(u - 0.5, v - 0.5)
-    halo = math.exp(-d * d * 10.0)
-    return (r + 40 * halo, g + 70 * halo, b + 110 * halo)
-
-def light_px(x, y, w, h):
-    u, v = x / w - 0.5, y / h - 0.5
-    d = math.hypot(u, v)
-    core = math.exp(-(d / 0.055) ** 2)
-    aura = math.exp(-(d / 0.12) ** 2)
-    glow = math.exp(-(d / 0.26) ** 2)
-    ring = math.exp(-((d - 0.33) / 0.006) ** 2) * 0.35
-    r = 255 * core + 70 * aura + 22 * glow + 120 * ring
-    g = 250 * core + 170 * aura + 70 * glow + 190 * ring
-    b = 245 * core + 235 * aura + 150 * glow + 255 * ring
-    a = min(1.0, core + aura * 0.9 + glow * 0.55 + ring)
-    return r, g, b, a
-
-def icon_full(x, y, w=512, h=512):
-    br, bgc, bb = bg_px(x, y, w, h)
-    lr, lg, lb, la = light_px(x, y, w, h)
-    return (clamp8(br + lr), clamp8(bgc + lg), clamp8(bb + lb), 255)
-
-def icon_bg(x, y, w=432, h=432):
-    r, g, b = bg_px(x, y, w, h)
-    return (clamp8(r), clamp8(g), clamp8(b), 255)
-
-def icon_fg(x, y, w=432, h=432):
-    # Adaptive icons keep only the inner ~66%, so the light is drawn smaller here.
-    u, v = (x / w - 0.5) / 0.62 + 0.5, (y / h - 0.5) / 0.62 + 0.5
-    lr, lg, lb, la = light_px(u * w, v * h, w, h)
-    if la <= 0.002:
-        return (0, 0, 0, 0)
-    return (clamp8(lr / max(la, 0.2)), clamp8(lg / max(la, 0.2)), clamp8(lb / max(la, 0.2)), clamp8(la * 255))
-
-write_png(os.path.join(ROOT, "icon.png"), 512, 512, icon_full)
-write_png(os.path.join(ART, "icon_bg.png"), 432, 432, icon_bg)
-write_png(os.path.join(ART, "icon_fg.png"), 432, 432, icon_fg)
 print("ASSETS OK")
