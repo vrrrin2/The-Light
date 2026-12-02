@@ -1,303 +1,628 @@
-extends Node2D
+extends Control
+## The Light - app shell: profile, navigation, back behaviour, web bridge, haptics and autotest.
 
-const W := 720.0
-const H := 1280.0
-const C_BG := Color("07111f")
-const C_TEXT := Color("eaf8ff")
-const C_MUTED := Color("8ba9bb")
-const C_ACCENT := Color("52d5ff")
-const C_BLUE := Color("168cff")
+const UI = preload("res://scripts/UI.gd")
+const LightScript = preload("res://scripts/Light.gd")
+const SkyScript = preload("res://scripts/Sky.gd")
+const AudioScript = preload("res://scripts/Audio.gd")
+const RippleScript = preload("res://scripts/Ripple.gd")
 
-var page := "setup"
-var previous_page := "home"
-var profile := {"name":"", "age":0, "best":0, "affection":0.0, "sound":true, "music":true, "haptics":true}
-var save_path := "user://the_light_save.json"
-var ui := CanvasLayer.new()
-var bg: TextureRect
-var content := Control.new()
-var fire_layer := Node2D.new()
-var flame: Sprite2D
-var aura: Sprite2D
-var particles := GPUParticles2D.new()
-var light_center := Vector2(360,410)
-var target_pos := Vector2(360,410)
-var velocity := Vector2.ZERO
-var dragging := false
-var holding := false
-var hold_time := 0.0
-var last_pointer := Vector2.ZERO
-var idle_t := 0.0
-var affection := 0.0
-var score := 0
-var energy := 65.0
-var spawn_t := 0.0
-var incoming: Array[Dictionary] = []
-var back_count := 0
-var back_deadline := 0.0
-var double_tap_t := -10.0
-var breathing := false
-var breath_elapsed := 0.0
-var breath_phase := 0
-var breath_plan := [4.0,6.0]
-var breath_label := "Breathe in"
-var quiet_elapsed := 0.0
-var autonomous_target := Vector2(360,540)
-var autonomous_timer := 0.0
-var response_lines := {
-	"low":["Even a small light still changes a dark room.","Rest is not giving up. Sometimes it is how light gathers itself.","A seed sees only darkness before it sees the sky.","A lantern once worried that it was too small for the night. Then one traveler found the path because it stayed lit.","Clouds can hide the sky without removing it. Your brighter days can still be there."],
-	"happy":["Keep this little moment. It belongs to you.","Joy does not need to be loud to be real.","Some days simply deserve to glow.","A tiny window caught the morning sun and filled an ordinary room with gold. Small joys can do that.","Let today be good without asking it to prove anything."],
-	"energy":["Do not finish everything. Begin one small thing.","One step is enough to change your direction.","Your light does not need to be huge. It only needs to move.","A match does not light the whole road. It lights the next step, and that can be enough.","Start gently. Momentum can arrive after you begin."]
+const VERSION := "1.0.2"
+const SAVE_PATH := "user://the_light_save.json"
+
+const PAGES := {
+	"setup": preload("res://scripts/pages/SetupPage.gd"),
+	"home": preload("res://scripts/pages/HomePage.gd"),
+	"keep": preload("res://scripts/pages/KeepPage.gd"),
+	"mylight": preload("res://scripts/pages/MyLightPage.gd"),
+	"interact": preload("res://scripts/pages/InteractPage.gd"),
+	"breathe": preload("res://scripts/pages/BreathePage.gd"),
+	"talk": preload("res://scripts/pages/TalkPage.gd"),
+	"quiet": preload("res://scripts/pages/QuietPage.gd"),
+	"settings": preload("res://scripts/pages/SettingsPage.gd"),
 }
 
-func _ready():
-	get_viewport().size_changed.connect(_layout)
+const THEMES := [
+	{"name": "Midnight", "top": Color(0.016, 0.03, 0.07), "bottom": Color(0.04, 0.07, 0.15), "glow": Color(0.35, 0.62, 1.0), "accent": Color(0.55, 0.42, 0.95), "core": Color(0.86, 0.95, 1.0), "aura": Color(0.45, 0.78, 1.0)},
+	{"name": "Lavender", "top": Color(0.035, 0.025, 0.07), "bottom": Color(0.10, 0.07, 0.17), "glow": Color(0.66, 0.52, 1.0), "accent": Color(1.0, 0.6, 0.8), "core": Color(0.97, 0.93, 1.0), "aura": Color(0.74, 0.62, 1.0)},
+	{"name": "Teal", "top": Color(0.01, 0.045, 0.055), "bottom": Color(0.03, 0.11, 0.12), "glow": Color(0.30, 0.90, 0.85), "accent": Color(0.40, 0.60, 1.0), "core": Color(0.88, 1.0, 0.97), "aura": Color(0.38, 0.92, 0.84)},
+]
+
+var profile: Dictionary = {
+	"name": "", "age": 0, "best": 0, "affection": 0.0, "playful": 0.0,
+	"sound": true, "music": true, "haptics": true, "theme": 0, "lang": "auto",
+	"breath_min": 0.0, "quiet_min": 0.0, "games": 0,
+}
+
+var sky = null
+var fx_back: Node2D
+var light = null
+var fx_top: Node2D
+var holder: Control
+var overlay: Control
+var toast: Label
+var audio = null
+var page = null
+var page_name: String = ""
+var dialog: Control = null
+
+var is_web: bool = false
+var is_android: bool = false
+var autotest: bool = false
+var intro_running: bool = false
+var sky_progress: float = 0.0
+var sky_progress_target: float = 0.0
+var sky_calm: float = 0.0
+var sky_calm_target: float = 0.0
+var sky_intensity: float = 1.0
+
+var _back_count: int = 0
+var _back_first: float = -10.0
+var _last_back: float = -10.0
+var _jsb: Object = null
+var _js_back_cb = null
+var _toast_tween: Tween = null
+var _step: String = "boot"
+var _step_t: float = 0.0
+var _hb_t: float = 0.0
+var _frames: int = 0
+
+
+func _ready() -> void:
+	is_web = OS.has_feature("web")
+	is_android = OS.has_feature("android")
+	autotest = OS.get_cmdline_user_args().has("--autotest") or OS.get_cmdline_args().has("--autotest")
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	randomize()
 	load_profile()
-	build_root()
-	show_page("home" if profile.name != "" else "setup")
-	_layout()
+	_apply_font()
 
-func build_root():
-	add_child(ui)
-	bg = TextureRect.new(); bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); bg.expand_mode=TextureRect.EXPAND_IGNORE_SIZE; bg.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED; bg.modulate=Color(0.62,0.72,0.86,0.42); ui.add_child(bg)
-	var wash=ColorRect.new(); wash.color=Color(0.012,0.035,0.075,0.82); wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); wash.mouse_filter=Control.MOUSE_FILTER_IGNORE; ui.add_child(wash)
-	ui.add_child(fire_layer)
-	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); ui.add_child(content)
-	make_light()
+	sky = SkyScript.new()
+	add_child(sky)
+	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fx_back = Node2D.new()
+	add_child(fx_back)
+	light = LightScript.new()
+	add_child(light)
+	fx_top = Node2D.new()
+	add_child(fx_top)
+	holder = Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay = Control.new()
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	toast = UI.label("", 26, UI.C_MUTED)
+	overlay.add_child(toast)
+	UI.place(toast, 0.08, 0.86, 0.92, 0.86, 0.0, -40.0, 0.0, 40.0)
+	toast.modulate.a = 0.0
 
-func make_light():
-	aura=Sprite2D.new(); aura.texture=load("res://assets/fx/aura.png"); aura.modulate=Color(0.1,0.65,1,0.16); aura.scale=Vector2(1.6,1.6); fire_layer.add_child(aura)
-	flame=Sprite2D.new(); flame.texture=load("res://assets/light/idle.png"); flame.scale=Vector2(0.78,0.78); fire_layer.add_child(flame)
-	particles.emitting=true; particles.amount=26; particles.lifetime=2.8; particles.randomness=0.7; particles.visibility_rect=Rect2(-240,-240,480,480)
-	var pm=ParticleProcessMaterial.new(); pm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; pm.emission_sphere_radius=70; pm.direction=Vector3(0,-1,0); pm.spread=35; pm.initial_velocity_min=8; pm.initial_velocity_max=25; pm.gravity=Vector3(0,-4,0); pm.scale_min=0.08; pm.scale_max=0.25; pm.color=Color(0.25,0.82,1,0.52); particles.process_material=pm
-	var grad=Gradient.new(); grad.colors=PackedColorArray([Color(0.55,0.95,1,0.8),Color(0.15,0.48,1,0)]); var gt=GradientTexture1D.new(); gt.gradient=grad; particles.texture=gt
-	fire_layer.add_child(particles)
+	audio = AudioScript.new()
+	add_child(audio)
+	apply_settings()
 
-func _layout():
-	var s=get_viewport_rect().size
-	if s.x<=0 or s.y<=0:return
-	var scale_factor=min(s.x/W,s.y/H)
-	fire_layer.scale=Vector2.ONE*scale_factor
-	fire_layer.position=(s-Vector2(W,H)*scale_factor)*0.5
+	var v: Vector2 = vs()
+	light.go_to(Vector2(v.x * 0.5, v.y * 0.45), true)
+	light.size_mul = 0.05
+	light.cur_size = 0.02
 
-func clear_content():
-	for n in content.get_children(): n.queue_free()
-	incoming.clear()
-	breathing=false
-
-func set_bg(name:String):
-	var p="res://assets/backgrounds/%s.jpg"%name
-	bg.texture=load(p) if ResourceLoader.exists(p) else null
-
-func label(text:String, size:int, pos:Vector2, color:=C_TEXT, align:=HORIZONTAL_ALIGNMENT_CENTER)->Label:
-	var l=Label.new(); l.text=text; l.position=pos; l.size=Vector2(640,90); l.add_theme_font_size_override("font_size",size); l.add_theme_color_override("font_color",color); l.horizontal_alignment=align; l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER; l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART; content.add_child(l); return l
-
-func button(text:String,pos:Vector2,cb:Callable,w:=560.0,h:=84.0)->Button:
-	var b=Button.new(); b.text=text; b.position=pos; b.size=Vector2(w,h); b.flat=true; b.add_theme_font_size_override("font_size",24); b.add_theme_color_override("font_color",C_TEXT); b.add_theme_color_override("font_hover_color",Color.WHITE); b.add_theme_color_override("font_pressed_color",C_ACCENT)
-	var sb=StyleBoxFlat.new(); sb.bg_color=Color(0.06,0.16,0.25,0.42); sb.border_color=Color(0.3,0.78,1,0.20); sb.set_border_width_all(1); sb.corner_radius_top_left=26;sb.corner_radius_top_right=26;sb.corner_radius_bottom_left=26;sb.corner_radius_bottom_right=26; b.add_theme_stylebox_override("normal",sb); content.add_child(b); b.pressed.connect(cb); return b
-
-func small_icon(path:String,pos:Vector2,cb:Callable)->TextureButton:
-	var b=TextureButton.new(); b.texture_normal=load(path); b.ignore_texture_size=true; b.stretch_mode=TextureButton.STRETCH_KEEP_ASPECT_CENTERED; b.position=pos; b.size=Vector2(58,58); b.modulate=Color(0.82,0.94,1,0.82); content.add_child(b); b.pressed.connect(cb); return b
-
-func show_page(p:String):
-	previous_page=page; page=p; clear_content(); back_count=0
-	match p:
-		"setup": setup_page()
-		"home": home_page()
-		"keep": keep_page()
-		"mylight": mylight_page()
-		"interact": interact_page()
-		"breathe": breathe_page()
-		"talk": talk_page()
-		"quiet": quiet_page()
-		"settings": settings_page()
-
-func setup_page():
-	set_bg("home"); light_center=Vector2(360,300)
-	label("THE LIGHT",42,Vector2(40,80)); label("A little glow. A softer world.",18,Vector2(40,140),C_MUTED)
-	label("What should your Light call you?",22,Vector2(40,500))
-	var name=LineEdit.new(); name.placeholder_text="Name"; name.position=Vector2(100,600); name.size=Vector2(520,72); name.add_theme_font_size_override("font_size",22); content.add_child(name)
-	var age=LineEdit.new(); age.placeholder_text="Age"; age.virtual_keyboard_type=LineEdit.KEYBOARD_TYPE_NUMBER; age.position=Vector2(100,690); age.size=Vector2(520,72); age.add_theme_font_size_override("font_size",22); content.add_child(age)
-	var msg=label("",16,Vector2(40,770),Color("ffb9b9"))
-	button("MEET MY LIGHT",Vector2(80,860),func():
-		var n=name.text.strip_edges(); var a=int(age.text)
-		if n.length()<1 or a<1 or a>120: msg.text="Please enter your name and a valid age."; return
-		profile.name=n; profile.age=a; save_profile(); show_page("home"))
-
-func home_page():
-	set_bg("home"); light_center=Vector2(360,330)
-	label("THE LIGHT",34,Vector2(40,65)); label("Hello, %s."%profile.name,22,Vector2(40,525)); label("Your light is awake.",17,Vector2(40,575),C_MUTED)
-	button("KEEP IT ALIVE\nPlay",Vector2(80,690),func():show_page("keep"))
-	button("MY LIGHT\nConnect",Vector2(80,795),func():show_page("mylight"))
-	button("QUIET TOGETHER\nRest",Vector2(80,900),func():show_page("quiet"))
-	small_icon("res://assets/icons/settings.png",Vector2(620,1180),func():show_page("settings"))
-
-func keep_page():
-	set_bg("keep_alive"); light_center=Vector2(360,510); score=0; energy=65; spawn_t=0
-	label("KEEP IT ALIVE",27,Vector2(40,55)); var s=label("0",36,Vector2(40,115)); s.name="ScoreLabel"; var e=label("Light 65%",15,Vector2(40,165),C_MUTED); e.name="EnergyLabel"
-	label("Tap the side the fire wisp comes from",16,Vector2(40,1120),C_MUTED)
-	small_icon("res://assets/icons/back.png",Vector2(25,45),func():show_page("home"))
-
-func mylight_page():
-	set_bg("my_light"); light_center=Vector2(360,350); label("MY LIGHT",30,Vector2(40,65)); label("Stay close. Explore gently.",17,Vector2(40,555),C_MUTED)
-	button("INTERACT",Vector2(80,690),func():show_page("interact")); button("BREATHE",Vector2(80,795),func():show_page("breathe")); button("TALK",Vector2(80,900),func():show_page("talk")); small_icon("res://assets/icons/back.png",Vector2(25,45),func():show_page("home"))
-
-func interact_page():
-	set_bg("my_light"); light_center=Vector2(360,560); label("INTERACT",28,Vector2(40,55)); label("Touch • hold • stroke • drag • throw",16,Vector2(40,110),C_MUTED); label("There is nothing to win here.",16,Vector2(40,1110),C_MUTED); small_icon("res://assets/icons/back.png",Vector2(25,45),func():show_page("mylight"))
-
-func breathe_page():
-	set_bg("breathe"); light_center=Vector2(360,470); label("BREATHE",28,Vector2(40,55)); label("Let the Light set the pace.",16,Vector2(40,110),C_MUTED)
-	button("RELAX   4 in / 6 out",Vector2(80,700),func():start_breath([4.0,6.0],"Relax")); button("BALANCE   4 / 4",Vector2(80,795),func():start_breath([4.0,4.0],"Balance")); button("BOX   4 / 4 / 4 / 4",Vector2(80,890),func():start_breath([4.0,4.0,4.0,4.0],"Box")); button("WIND DOWN   4 / 7",Vector2(80,975),func():start_breath([4.0,7.0],"Wind Down")); button("FOLLOW MY LIGHT",Vector2(80,1060),func():start_breath([5.0,1.0,7.0,1.0],"Follow My Light"),560,70); small_icon("res://assets/icons/back.png",Vector2(25,45),func():show_page("mylight"))
-
-func start_breath(plan:Array,title:String):
-	breath_plan=plan; breath_elapsed=0; breath_phase=0; breathing=true
-	for n in content.get_children(): if n is Button: n.visible=false
-	var l=label("Breathe in",26,Vector2(40,760),C_TEXT); l.name="BreathLabel"; label(title+" • tap Back anytime",15,Vector2(40,820),C_MUTED)
-
-func talk_page():
-	set_bg("talk"); light_center=Vector2(360,250); label("TALK",28,Vector2(40,52)); label("How are you feeling?",22,Vector2(40,465));
-	button("I'm feeling low",Vector2(80,550),func():mood("low"),560,70); button("I'm happy",Vector2(80,635),func():mood("happy"),560,70); button("I need some energy",Vector2(80,720),func():mood("energy"),560,70)
-	var input=LineEdit.new(); input.name="ChatInput"; input.placeholder_text="Talk to your Light... বাংলা / English"; input.position=Vector2(70,840); input.size=Vector2(580,70); input.add_theme_font_size_override("font_size",20); content.add_child(input)
-	button("SEND",Vector2(460,930),func():free_reply(input.text),190,64); var reply=label("",19,Vector2(70,1010),C_TEXT); reply.name="Reply"; reply.size=Vector2(580,150); small_icon("res://assets/icons/back.png",Vector2(25,45),func():show_page("mylight"))
-
-func mood(kind:String):
-	var reply=content.get_node_or_null("Reply"); if reply: reply.text=response_lines[kind].pick_random()+"\n\nI'm here if you want to talk."
-	set_light_state("listen")
-
-func free_reply(t:String):
-	if t.strip_edges()=="": return
-	var reply=content.get_node_or_null("Reply")
-	var bangla=RegEx.new(); bangla.compile("[\\u0980-\\u09FF]")
-	if reply:
-		reply.text = "আমি শুনছি। একটু ধীরে বললেও হবে। তোমার আলো এখানেই আছে।" if bangla.search(t) else "I'm listening. You don't need to rush. Your Light is right here."
-	set_light_state("listen")
-
-func quiet_page():
-	set_bg("quiet_together"); light_center=Vector2(360,540); label("QUIET TOGETHER",22,Vector2(40,70),Color(0.8,0.92,1,0.65)); label("We don't have to do anything.",18,Vector2(40,1040),Color(0.7,0.86,0.95,0.55)); small_icon("res://assets/icons/back.png",Vector2(25,45),func():show_page("home"))
-
-func settings_page():
-	set_bg("deep_night"); light_center=Vector2(360,255); label("SETTINGS",28,Vector2(40,55));
-	var snd=button("Sound: "+("On" if profile.sound else "Off"),Vector2(80,500),func(): profile.sound=!profile.sound; save_profile(); show_page("settings"),560,70)
-	button("Music: "+("On" if profile.music else "Off"),Vector2(80,585),func(): profile.music=!profile.music; save_profile(); show_page("settings"),560,70)
-	button("Haptics: "+("On" if profile.haptics else "Off"),Vector2(80,670),func(): profile.haptics=!profile.haptics; save_profile(); show_page("settings"),560,70)
-	label("About The Light",24,Vector2(40,800)); label("The Light is a game about hope, love, and finding your way through darkness.\n\nMade by Yeamin Kabir Rintu\n\nDedicated to my lovely wife, Ashfia Khanam Joty - the light of my life.\n\nVersion 2.0",17,Vector2(70,860),C_MUTED); small_icon("res://assets/icons/back.png",Vector2(25,45),func():show_page("home"))
-
-func _process(delta):
-	idle_t+=delta
-	if back_count>0 and Time.get_ticks_msec()/1000.0>back_deadline: back_count=0
-	update_light(delta)
-	if page=="keep": update_keep(delta)
-	if breathing: update_breath(delta)
-	if page in ["interact","quiet","home"] and not dragging: update_autonomy(delta)
-
-func update_light(delta):
-	var idle_offset=Vector2(sin(idle_t*0.72)*8.0, sin(idle_t*1.05)*12.0)
-	var desired=target_pos if dragging else light_center+idle_offset
-	var stiffness=18.0 if dragging else 5.0; velocity += (desired-flame.position)*stiffness*delta; velocity*=pow(0.045,delta); flame.position += velocity*delta; aura.position=flame.position; particles.position=flame.position
-	var breathe=1.0+sin(idle_t*1.7)*0.025
-	var speed=velocity.length(); var stretch=clamp(speed/900.0,0.0,0.17)
-	flame.scale=Vector2(0.78*(breathe+stretch),0.78*(breathe-stretch*0.45)); flame.rotation=lerp_angle(flame.rotation,clamp(velocity.x/1800.0,-0.20,0.20),1.0-pow(0.02,delta)); aura.scale=Vector2.ONE*(1.55+sin(idle_t*1.2)*0.06+affection*0.05); aura.modulate.a=0.13+0.04*sin(idle_t*1.3)+affection*0.03
-	if holding: hold_time+=delta; affection=min(1.0,affection+delta*0.02); if hold_time>0.42: set_light_state("held")
-
-func update_autonomy(delta):
-	autonomous_timer-=delta
-	if autonomous_timer<=0:
-		autonomous_timer=randf_range(2.8,6.5)
-		autonomous_target=light_center+Vector2(randf_range(-85,85),randf_range(-55,65))
-	light_center=light_center.lerp(autonomous_target,1.0-pow(0.22,delta))
-	if page=="quiet":
-		quiet_elapsed+=delta
-		if quiet_elapsed>18.0:
-			quiet_elapsed=0.0
-			var phrases=["I'm here.","Take your time.","We don't have to do anything.","Just stay for a while."]
-			var q=label(phrases.pick_random(),16,Vector2(40,960),Color(0.7,0.88,1,0.52)); var tw=create_tween(); tw.tween_property(q,"modulate:a",0.0,2.5).set_delay(4.0); tw.tween_callback(q.queue_free)
-
-func set_light_state(s:String):
-	var p="res://assets/light/%s.png"%s
-	if ResourceLoader.exists(p) and flame.texture != load(p): flame.texture=load(p)
-
-func update_keep(delta):
-	spawn_t-=delta
-	if spawn_t<=0:
-		spawn_t=max(0.48,1.8-score*0.012); spawn_wisp(-1 if randf()<0.5 else 1)
-	energy=max(0,energy-delta*1.7)
-	var el=content.get_node_or_null("EnergyLabel"); if el:el.text="Light %d%%"%int(energy)
-	if energy<=0: finish_keep()
-	for d in incoming.duplicate():
-		if not is_instance_valid(d.node): incoming.erase(d); continue
-		d.node.position.x += d.dir*190.0*delta; d.node.position.y += sin((idle_t+d.phase)*3.0)*18.0*delta
-		if (d.dir>0 and d.node.position.x>600) or (d.dir<0 and d.node.position.x<120): d.node.queue_free(); incoming.erase(d); energy=max(0,energy-8)
-
-func spawn_wisp(side:int):
-	var s=Sprite2D.new(); s.texture=load("res://assets/fx/sparkle.png"); s.modulate=Color(0.15,0.8,1,0.84); s.scale=Vector2(0.20,0.20); s.position=Vector2(80 if side==1 else 640,510+randf_range(-80,80)); fire_layer.add_child(s); incoming.append({"node":s,"dir":side,"side":side,"phase":randf()*3.0})
-
-func tap_keep(pos:Vector2):
-	var wanted=-1 if pos.x<W/2 else 1; var chosen:Dictionary={}; var dist=9999.0
-	for d in incoming:
-		if d.side==wanted and is_instance_valid(d.node): var dd=abs(d.node.position.x-light_center.x); if dd<dist:dist=dd;chosen=d
-	if chosen.is_empty(): energy=max(0,energy-4); return
-	chosen.node.queue_free(); incoming.erase(chosen); score+=1; energy=min(100,energy+5.5); var sl=content.get_node_or_null("ScoreLabel"); if sl:sl.text=str(score); pulse(); haptic(18)
-
-func finish_keep():
-	profile.best=max(int(profile.best),score); save_profile(); incoming.clear(); breathing=false; clear_content(); label("The light is resting.",25,Vector2(40,500)); label("Score %d     Best %d"%[score,int(profile.best)],20,Vector2(40,590),C_MUTED); button("BEGIN AGAIN",Vector2(80,730),func():show_page("keep")); button("HOME",Vector2(80,830),func():show_page("home"))
-
-func pulse():
-	var tw=create_tween(); tw.tween_property(flame,"scale",flame.scale*1.12,0.09).set_trans(Tween.TRANS_SINE); tw.tween_property(flame,"scale",Vector2(0.78,0.78),0.22).set_trans(Tween.TRANS_SINE)
-
-func haptic(ms:int):
-	if profile.haptics and OS.has_feature("mobile"): Input.vibrate_handheld(ms)
-
-func update_breath(delta):
-	breath_elapsed+=delta; var dur=float(breath_plan[breath_phase]); var t=clamp(breath_elapsed/dur,0,1); var lbl=content.get_node_or_null("BreathLabel")
-	var four=breath_plan.size()==4; var inhale=breath_phase==0; var exhale=(breath_phase==1 and not four) or (breath_phase==2 and four)
-	if lbl: lbl.text="Breathe in" if inhale else ("Breathe out" if exhale else "Hold")
-	var target=1.16 if inhale else (0.88 if exhale else flame.scale.x/0.78); var eased=t*t*(3-2*t); var base=lerp(0.90,1.16,eased) if inhale else (lerp(1.16,0.90,eased) if exhale else target)
-	flame.scale=Vector2.ONE*0.78*base; aura.scale=Vector2.ONE*(1.5+0.35*(base-0.9)/0.26)
-	if breath_elapsed>=dur: breath_elapsed=0; breath_phase=(breath_phase+1)%breath_plan.size(); haptic(12)
-
-func _unhandled_input(event):
-	var p:=Vector2.ZERO; var pressed=false; var released=false; var motion=false
-	if event is InputEventScreenTouch: p=event.position; pressed=event.pressed; released=!event.pressed
-	elif event is InputEventScreenDrag: p=event.position; motion=true
-	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT: p=event.position; pressed=event.pressed; released=!event.pressed
-	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): p=event.position; motion=true
-	else: return
-	var local=(p-fire_layer.position)/fire_layer.scale.x
-	if pressed:
-		var now=Time.get_ticks_msec()/1000.0; if now-double_tap_t<0.34: toggle_fullscreen(); double_tap_t=-10.0
-		else: double_tap_t=now
-		if page=="keep": tap_keep(local); return
-		if page in ["home","mylight","interact","breathe","talk","quiet"] and local.distance_to(flame.position)<190: dragging=true;holding=true;hold_time=0;last_pointer=local;target_pos=local;set_light_state("curious");haptic(8)
-	elif motion and dragging:
-		velocity+=(local-last_pointer)*12.0; last_pointer=local; target_pos=local; set_light_state("drag_left" if velocity.x<0 else "drag_right")
-	elif released and dragging:
-		dragging=false;holding=false;hold_time=0;velocity+=(local-last_pointer)*18.0;set_light_state("release");affection=min(1.0,affection+0.01);profile.affection=affection;save_profile()
-
-func toggle_fullscreen():
-	if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	else: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
-
-func _notification(what):
-	if what==NOTIFICATION_WM_GO_BACK_REQUEST: handle_back()
-
-func handle_back():
-	if page!="home": show_page("home"); return
-	var now=Time.get_ticks_msec()/1000.0
-	if now>back_deadline: back_count=0
-	back_count+=1; back_deadline=now+3.0
-	if back_count>=3: exit_prompt()
+	if is_web:
+		_setup_web()
+		get_window().size_changed.connect(_fit_web)
+		_fit_web()
+	if autotest:
+		_run_autotest()
 	else:
-		var toast=label("Press Back %d more time%s to leave"%[3-back_count,"" if 3-back_count==1 else "s"],14,Vector2(40,1160),Color(0.7,0.86,0.95,0.65)); create_tween().tween_property(toast,"modulate:a",0.0,1.5).set_delay(0.6)
+		_intro()
 
-func exit_prompt():
-	back_count=0; var panel=ColorRect.new(); panel.color=Color(0.015,0.045,0.085,0.96); panel.position=Vector2(50,430); panel.size=Vector2(620,350); content.add_child(panel); label("Leave your Light?",27,Vector2(40,465)); label("Your Light will be here when you return.",16,Vector2(40,530),C_MUTED); button("STAY",Vector2(90,630),func():panel.queue_free();show_page("home"),250,66); button("LEAVE",Vector2(380,630),func():
-		if OS.has_feature("web"): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED); show_page("home")
-		else: get_tree().quit(),250,66)
 
-func load_profile():
-	if not FileAccess.file_exists(save_path): return
-	var f=FileAccess.open(save_path,FileAccess.READ); var d=JSON.parse_string(f.get_as_text()); if d is Dictionary:
-		for k in profile.keys(): if d.has(k): profile[k]=d[k]
-	affection=float(profile.affection)
+# ------------------------------------------------------------------ helpers
+func vs() -> Vector2:
+	return get_viewport_rect().size
 
-func save_profile():
-	var f=FileAccess.open(save_path,FileAccess.WRITE); f.store_string(JSON.stringify(profile))
+
+func now_s() -> float:
+	return float(Time.get_ticks_msec()) / 1000.0
+
+
+func wait(sec: float) -> void:
+	await get_tree().create_timer(sec).timeout
+
+
+func aff_norm() -> float:
+	return clampf(float(profile.get("affection", 0.0)) / 60.0, 0.0, 1.0)
+
+
+func player_name() -> String:
+	var n: String = str(profile.get("name", ""))
+	return n if n != "" else "friend"
+
+
+func themes() -> Array:
+	return THEMES
+
+
+func version() -> String:
+	return VERSION
+
+
+func theme_data() -> Dictionary:
+	var i: int = clampi(int(profile.get("theme", 0)), 0, THEMES.size() - 1)
+	return THEMES[i]
+
+
+func _apply_font() -> void:
+	# Latin text uses Noto Sans (or Godot's built-in font); Bangla falls back to Noto Sans Bengali.
+	var th := Theme.new()
+	var base: Font = ThemeDB.fallback_font
+	var fb: Array[Font] = []
+	var bn_path: String = "res://fonts/NotoSansBengali.ttf"
+	if ResourceLoader.exists(bn_path):
+		var bf: Font = load(bn_path)
+		if bf != null:
+			fb.append(bf)
+	var latin_path: String = "res://fonts/NotoSans.ttf"
+	if ResourceLoader.exists(latin_path):
+		var lf: Font = load(latin_path)
+		if lf != null:
+			base = lf
+			if not fb.is_empty():
+				lf.fallbacks = fb
+	var fv := FontVariation.new()
+	fv.base_font = base
+	if not fb.is_empty():
+		fv.fallbacks = fb
+	th.default_font = fv
+	th.default_font_size = 28
+	theme = th
+
+
+func apply_settings() -> void:
+	audio.sound_on = bool(profile.get("sound", true))
+	audio.music_on = bool(profile.get("music", true))
+	var td: Dictionary = theme_data()
+	sky.set_param("top_color", td["top"])
+	sky.set_param("bottom_color", td["bottom"])
+	sky.set_param("glow_color", td["glow"])
+	sky.set_param("accent_color", td["accent"])
+	light.set_palette(td["core"], td["aura"])
+	light.warmth = aff_norm()
+
+
+func pill(text: String, font_size: int = 30, primary: bool = false) -> Button:
+	var b: Button = UI.pill(text, font_size, primary)
+	b.pressed.connect(tap_feedback)
+	return b
+
+
+func icon_button(icon_name: String, btn_size: float = 88.0) -> Button:
+	var b: Button = UI.icon_button(icon_name, btn_size)
+	b.pressed.connect(tap_feedback)
+	return b
+
+
+func back_button(parent: Control) -> Button:
+	var b: Button = icon_button("back", 84.0)
+	parent.add_child(b)
+	UI.place(b, 0.0, 0.0, 0.0, 0.0, 28.0, 44.0, 112.0, 128.0)
+	b.pressed.connect(handle_back)
+	return b
+
+
+func tap_feedback() -> void:
+	audio.fx("drop", -18.0, randf_range(1.15, 1.35))
+	haptic(8, 0.25)
+
+
+func haptic(ms: int, amp: float = 0.35) -> void:
+	if not bool(profile.get("haptics", true)):
+		return
+	if is_android or is_web:
+		Input.vibrate_handheld(ms, amp)
+
+
+func ripple(pos: Vector2, c: Color = Color(0.7, 0.9, 1.0), max_r: float = 90.0, dur: float = 0.9, width: float = 2.0) -> void:
+	var rp = RippleScript.new()
+	fx_top.add_child(rp)
+	rp.position = pos
+	rp.start(c, max_r, dur, width)
+
+
+func toast_msg(text: String, dur: float = 2.4) -> void:
+	toast.text = text
+	if _toast_tween != null and _toast_tween.is_valid():
+		_toast_tween.kill()
+	_toast_tween = create_tween()
+	_toast_tween.tween_property(toast, "modulate:a", 1.0, 0.35)
+	_toast_tween.tween_interval(dur)
+	_toast_tween.tween_property(toast, "modulate:a", 0.0, 0.6)
+
+
+func over_ui(pos: Vector2, ctrls: Array) -> bool:
+	if dialog != null:
+		return true
+	for c in ctrls:
+		if not is_instance_valid(c):
+			continue
+		var ct: Control = c
+		if ct.is_visible_in_tree() and ct.get_global_rect().has_point(pos):
+			return true
+	return false
+
+
+func dialog_open() -> bool:
+	return dialog != null
+
+
+# ------------------------------------------------------------------ save
+func load_profile() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if data is Dictionary:
+		var d: Dictionary = data
+		for k in d.keys():
+			profile[k] = d[k]
+
+
+func save_profile() -> void:
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(profile))
+	f.close()
+
+
+# ------------------------------------------------------------------ navigation
+func go(n: String) -> void:
+	if not PAGES.has(n):
+		return
+	close_dialog()
+	if page != null and is_instance_valid(page):
+		var old: Control = page
+		if old.has_method("on_exit"):
+			old.call("on_exit")
+		old.set_process_input(false)
+		old.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tw := create_tween()
+		tw.tween_property(old, "modulate:a", 0.0, 0.22)
+		tw.tween_callback(old.queue_free)
+	page_name = n
+	_back_count = 0
+	light.reset_motion()
+	apply_settings()
+	audio.pad_db = -16.0
+	audio.pad2_db = -80.0
+	sky_calm_target = 0.0
+	sky_progress_target = 0.0
+	sky_intensity = 1.0
+	var scr: GDScript = PAGES[n]
+	var p: Control = scr.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.modulate.a = 0.0
+	holder.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page = p
+	p.call("setup", self)
+	var tw2 := create_tween()
+	tw2.tween_property(p, "modulate:a", 1.0, 0.35)
+	_set_fullscreen_allowed(n == "home" or n == "mylight" or n == "settings")
+
+
+func _intro() -> void:
+	intro_running = true
+	var v: Vector2 = vs()
+	light.go_to(Vector2(v.x * 0.5, v.y * 0.42), true)
+	light.size_mul = 1.0
+	if is_web:
+		var tap: Label = UI.label("Tap to begin", 30, UI.C_MUTED)
+		overlay.add_child(tap)
+		UI.place(tap, 0.0, 0.62, 1.0, 0.62, 0.0, -30.0, 0.0, 30.0)
+		var catcher := Button.new()
+		catcher.flat = true
+		catcher.focus_mode = Control.FOCUS_NONE
+		catcher.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		catcher.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+		catcher.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+		overlay.add_child(catcher)
+		catcher.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var tw0 := create_tween().set_loops()
+		tw0.tween_property(tap, "modulate:a", 0.35, 1.2)
+		tw0.tween_property(tap, "modulate:a", 1.0, 1.2)
+		await catcher.pressed
+		tw0.kill()
+		tap.queue_free()
+		catcher.queue_free()
+		light.pulse(1.0)
+		light.burst(30)
+	audio.fx("bowl", -10.0, 1.0)
+	var title: Label = UI.label("The Light", 64, UI.C_TEXT)
+	var sub: Label = UI.label("a game by Yeamin Kabir", 24, UI.C_FAINT)
+	overlay.add_child(title)
+	overlay.add_child(sub)
+	UI.place(title, 0.0, 0.62, 1.0, 0.62, 0.0, -50.0, 0.0, 50.0)
+	UI.place(sub, 0.0, 0.62, 1.0, 0.62, 0.0, 50.0, 0.0, 100.0)
+	title.modulate.a = 0.0
+	sub.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(title, "modulate:a", 1.0, 0.9)
+	tw.parallel().tween_property(sub, "modulate:a", 1.0, 1.2)
+	tw.tween_interval(1.3)
+	tw.tween_property(title, "modulate:a", 0.0, 0.6)
+	tw.parallel().tween_property(sub, "modulate:a", 0.0, 0.6)
+	await tw.finished
+	title.queue_free()
+	sub.queue_free()
+	intro_running = false
+	if str(profile.get("name", "")) == "":
+		go("setup")
+	else:
+		go("home")
+
+
+# ------------------------------------------------------------------ back handling
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		handle_back()
+	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if page != null and is_instance_valid(page) and page.has_method("on_app_pause"):
+			page.call("on_app_pause")
+		save_profile()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var k: InputEventKey = event
+		if k.pressed and not k.echo and (k.keycode == KEY_ESCAPE or k.keycode == KEY_BACK):
+			if is_web and k.keycode == KEY_ESCAPE:
+				return
+			handle_back()
+			get_viewport().set_input_as_handled()
+
+
+func handle_back() -> void:
+	var t: float = now_s()
+	if t - _last_back < 0.18:
+		return
+	_last_back = t
+	if dialog != null:
+		close_dialog()
+		return
+	if intro_running:
+		return
+	if page != null and is_instance_valid(page) and page.has_method("on_back"):
+		var consumed: bool = page.call("on_back")
+		if consumed:
+			return
+	match page_name:
+		"home", "setup":
+			_home_back()
+		"interact", "breathe", "talk":
+			go("mylight")
+		_:
+			go("home")
+
+
+func _home_back() -> void:
+	if is_web:
+		var t: float = now_s()
+		if t - _back_first > 2.5:
+			_back_count = 0
+		if _back_count == 0:
+			_back_first = t
+		_back_count += 1
+		if _back_count < 3:
+			var left: int = 3 - _back_count
+			toast_msg("Press back %d more time%s to leave" % [left, "" if left == 1 else "s"], 1.6)
+			return
+		_back_count = 0
+	confirm("Leave The Light?", "Your light will be waiting for you.", "Leave", "Stay", _leave)
+
+
+func _leave() -> void:
+	save_profile()
+	if is_web:
+		_js("try{window.close();}catch(e){}")
+		info("Goodnight, %s." % player_name(), "You can close this tab now.", "Stay a little longer")
+	else:
+		get_tree().quit()
+
+
+# ------------------------------------------------------------------ dialogs
+func confirm(title: String, body: String, yes_text: String, no_text: String, on_yes: Callable) -> void:
+	var box: VBoxContainer = _dialog_shell(title, body)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 22)
+	box.add_child(row)
+	var no_b: Button = pill(no_text, 30, false)
+	var yes_b: Button = pill(yes_text, 30, true)
+	row.add_child(no_b)
+	row.add_child(yes_b)
+	no_b.pressed.connect(close_dialog)
+	yes_b.pressed.connect(func() -> void:
+		close_dialog()
+		on_yes.call()
+	)
+
+
+func info(title: String, body: String, ok_text: String) -> void:
+	var box: VBoxContainer = _dialog_shell(title, body)
+	var ok_b: Button = pill(ok_text, 30, true)
+	ok_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(ok_b)
+	ok_b.pressed.connect(close_dialog)
+
+
+func _dialog_shell(title: String, body: String) -> VBoxContainer:
+	close_dialog()
+	var d := Control.new()
+	d.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.add_child(d)
+	d.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.02, 0.62)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	d.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.09, 0.16, 0.97), Color(1, 1, 1, 0.12), 40, 1, 44, 40))
+	d.add_child(panel)
+	UI.place(panel, 0.08, 0.5, 0.92, 0.5)
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 22)
+	panel.add_child(box)
+	box.add_child(UI.label(title, 38, UI.C_TEXT))
+	if body != "":
+		box.add_child(UI.label(body, 26, UI.C_MUTED))
+	d.modulate.a = 0.0
+	create_tween().tween_property(d, "modulate:a", 1.0, 0.25)
+	dialog = d
+	return box
+
+
+func close_dialog() -> void:
+	if dialog != null and is_instance_valid(dialog):
+		dialog.queue_free()
+	dialog = null
+
+
+# ------------------------------------------------------------------ web bridge
+func _setup_web() -> void:
+	if not Engine.has_singleton("JavaScriptBridge"):
+		return
+	_jsb = Engine.get_singleton("JavaScriptBridge")
+	_js("try{history.pushState({tl:1},'',location.href);}catch(e){}")
+	_js_back_cb = _jsb.call("create_callback", _on_js_back)
+	var win = _jsb.call("get_interface", "window")
+	if win != null:
+		win.call("addEventListener", "popstate", _js_back_cb)
+
+
+func _on_js_back(_args: Array) -> void:
+	_js("try{history.pushState({tl:1},'',location.href);}catch(e){}")
+	handle_back()
+
+
+func _js(code: String) -> void:
+	if _jsb != null:
+		_jsb.call("eval", code, true)
+
+
+func _fit_web() -> void:
+	# Phones fill the screen; on wide desktop windows keep a centred portrait frame.
+	var w: Window = get_window()
+	var ws: Vector2 = Vector2(w.size)
+	if ws.y > 0.0 and ws.x / ws.y > 0.75:
+		w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+	else:
+		w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+
+
+func _set_fullscreen_allowed(on: bool) -> void:
+	if is_web:
+		_js("window.tlAllowFS=%s;" % ("true" if on else "false"))
+
+
+# ------------------------------------------------------------------ per-frame
+func _process(delta: float) -> void:
+	if autotest:
+		_frames += 1
+		_hb_t += delta
+		if _hb_t >= 2.0:
+			_hb_t = 0.0
+			print("AUTOTEST heartbeat frame=%d step=%s" % [_frames, _step])
+		if now_s() - _step_t > 45.0:
+			print("AUTOTEST STUCK at step: ", _step)
+			push_error("AUTOTEST stuck at " + _step)
+			get_tree().quit(4)
+	var v: Vector2 = vs()
+	light.bounds = Rect2(Vector2(50, 90), v - Vector2(100, 180))
+	sky_progress = lerpf(sky_progress, sky_progress_target, 1.0 - exp(-0.8 * delta))
+	sky_calm = lerpf(sky_calm, sky_calm_target, 1.0 - exp(-1.0 * delta))
+	sky.set_param("progress", sky_progress)
+	sky.set_param("calm", sky_calm)
+	sky.set_param("intensity", sky_intensity)
+	sky.set_param("aspect", v.x / maxf(1.0, v.y))
+	sky.set_param("light_uv", Vector2(light.position.x / maxf(1.0, v.x), light.position.y / maxf(1.0, v.y)))
+
+
+# ------------------------------------------------------------------ autotest (Codespaces validation only)
+func sim_touch(pos: Vector2, pressed: bool, index: int = 0) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = pos
+	e.pressed = pressed
+	Input.parse_input_event(e)
+
+
+func sim_drag(pos: Vector2, rel: Vector2, index: int = 0) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = index
+	e.position = pos
+	e.relative = rel
+	Input.parse_input_event(e)
+
+
+func step(n: String) -> void:
+	_step = n
+	_step_t = now_s()
+	print("AUTOTEST step ", n)
+
+
+func _run_autotest() -> void:
+	print("AUTOTEST start")
+	step("boot")
+	await wait(0.3)
+	profile["name"] = ""
+	step("setup")
+	go("setup")
+	await wait(0.5)
+	await page.autotest()
+	var order: Array = ["home", "keep", "mylight", "interact", "breathe", "talk", "quiet", "settings"]
+	for n in order:
+		step(n)
+		go(n)
+		await wait(0.5)
+		print("AUTOTEST page ", n)
+		if page.has_method("autotest"):
+			await page.autotest()
+		await wait(0.2)
+	step("back-button")
+	go("talk")
+	await wait(0.3)
+	_last_back = -10.0
+	handle_back()
+	await wait(0.4)
+	if page_name != "mylight":
+		push_error("AUTOTEST back from talk failed")
+	_last_back = -10.0
+	handle_back()
+	await wait(0.4)
+	if page_name != "home":
+		push_error("AUTOTEST back from mylight failed")
+	_last_back = -10.0
+	handle_back()
+	await wait(0.3)
+	if dialog == null:
+		push_error("AUTOTEST exit confirm missing")
+	close_dialog()
+	step("save-load")
+	profile["best"] = 7
+	save_profile()
+	profile["best"] = 0
+	load_profile()
+	if int(profile.get("best", 0)) != 7:
+		push_error("AUTOTEST save failed")
+	profile["best"] = 0
+	profile["name"] = ""
+	save_profile()
+	print("AUTOTEST PASS")
+	get_tree().quit(0)

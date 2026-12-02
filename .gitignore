@@ -1,0 +1,6 @@
+.godot/
+build/
+.tl_backup/
+.tl_logs/
+*.tmp
+TheLight_V*.sh
