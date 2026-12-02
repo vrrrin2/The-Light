@@ -40,10 +40,13 @@ var breath_elapsed := 0.0
 var breath_phase := 0
 var breath_plan := [4.0,6.0]
 var breath_label := "Breathe in"
+var quiet_elapsed := 0.0
+var autonomous_target := Vector2(360,540)
+var autonomous_timer := 0.0
 var response_lines := {
-	"low":["Even a small light still changes a dark room.","Rest is not giving up. Sometimes it is how light gathers itself.","A seed sees only darkness before it sees the sky."],
-	"happy":["Keep this little moment. It belongs to you.","Joy does not need to be loud to be real.","Some days simply deserve to glow."],
-	"energy":["Do not finish everything. Begin one small thing.","One step is enough to change your direction.","Your light does not need to be huge. It only needs to move."]
+	"low":["Even a small light still changes a dark room.","Rest is not giving up. Sometimes it is how light gathers itself.","A seed sees only darkness before it sees the sky.","A lantern once worried that it was too small for the night. Then one traveler found the path because it stayed lit.","Clouds can hide the sky without removing it. Your brighter days can still be there."],
+	"happy":["Keep this little moment. It belongs to you.","Joy does not need to be loud to be real.","Some days simply deserve to glow.","A tiny window caught the morning sun and filled an ordinary room with gold. Small joys can do that.","Let today be good without asking it to prove anything."],
+	"energy":["Do not finish everything. Begin one small thing.","One step is enough to change your direction.","Your light does not need to be huge. It only needs to move.","A match does not light the whole road. It lights the next step, and that can be enough.","Start gently. Momentum can arrive after you begin."]
 }
 
 func _ready():
@@ -143,7 +146,7 @@ func interact_page():
 
 func breathe_page():
 	set_bg("breathe"); light_center=Vector2(360,470); label("BREATHE",28,Vector2(40,55)); label("Let the Light set the pace.",16,Vector2(40,110),C_MUTED)
-	button("RELAX   4 in / 6 out",Vector2(80,700),func():start_breath([4.0,6.0],"Relax")); button("BALANCE   4 / 4",Vector2(80,795),func():start_breath([4.0,4.0],"Balance")); button("BOX   4 / 4 / 4 / 4",Vector2(80,890),func():start_breath([4.0,4.0,4.0,4.0],"Box")); button("WIND DOWN   4 / 7",Vector2(80,985),func():start_breath([4.0,7.0],"Wind Down")); small_icon("res://assets/icons/back.png",Vector2(25,45),func():show_page("mylight"))
+	button("RELAX   4 in / 6 out",Vector2(80,700),func():start_breath([4.0,6.0],"Relax")); button("BALANCE   4 / 4",Vector2(80,795),func():start_breath([4.0,4.0],"Balance")); button("BOX   4 / 4 / 4 / 4",Vector2(80,890),func():start_breath([4.0,4.0,4.0,4.0],"Box")); button("WIND DOWN   4 / 7",Vector2(80,975),func():start_breath([4.0,7.0],"Wind Down")); button("FOLLOW MY LIGHT",Vector2(80,1060),func():start_breath([5.0,1.0,7.0,1.0],"Follow My Light"),560,70); small_icon("res://assets/icons/back.png",Vector2(25,45),func():show_page("mylight"))
 
 func start_breath(plan:Array,title:String):
 	breath_plan=plan; breath_elapsed=0; breath_phase=0; breathing=true
@@ -176,7 +179,7 @@ func settings_page():
 	var snd=button("Sound: "+("On" if profile.sound else "Off"),Vector2(80,500),func(): profile.sound=!profile.sound; save_profile(); show_page("settings"),560,70)
 	button("Music: "+("On" if profile.music else "Off"),Vector2(80,585),func(): profile.music=!profile.music; save_profile(); show_page("settings"),560,70)
 	button("Haptics: "+("On" if profile.haptics else "Off"),Vector2(80,670),func(): profile.haptics=!profile.haptics; save_profile(); show_page("settings"),560,70)
-	label("About The Light",24,Vector2(40,800)); label("The Light is a game about hope, love, and finding your way through darkness.\n\nMade by Yeamin Kabir Rintu\n\nDedicated to my lovely wife, Ashfia Khanam Joty - the light of my life.\n\nVersion 1.0",17,Vector2(70,860),C_MUTED); small_icon("res://assets/icons/back.png",Vector2(25,45),func():show_page("home"))
+	label("About The Light",24,Vector2(40,800)); label("The Light is a game about hope, love, and finding your way through darkness.\n\nMade by Yeamin Kabir Rintu\n\nDedicated to my lovely wife, Ashfia Khanam Joty - the light of my life.\n\nVersion 2.0",17,Vector2(70,860),C_MUTED); small_icon("res://assets/icons/back.png",Vector2(25,45),func():show_page("home"))
 
 func _process(delta):
 	idle_t+=delta
@@ -184,6 +187,7 @@ func _process(delta):
 	update_light(delta)
 	if page=="keep": update_keep(delta)
 	if breathing: update_breath(delta)
+	if page in ["interact","quiet","home"] and not dragging: update_autonomy(delta)
 
 func update_light(delta):
 	var idle_offset=Vector2(sin(idle_t*0.72)*8.0, sin(idle_t*1.05)*12.0)
@@ -193,6 +197,19 @@ func update_light(delta):
 	var speed=velocity.length(); var stretch=clamp(speed/900.0,0.0,0.17)
 	flame.scale=Vector2(0.78*(breathe+stretch),0.78*(breathe-stretch*0.45)); flame.rotation=lerp_angle(flame.rotation,clamp(velocity.x/1800.0,-0.20,0.20),1.0-pow(0.02,delta)); aura.scale=Vector2.ONE*(1.55+sin(idle_t*1.2)*0.06+affection*0.05); aura.modulate.a=0.13+0.04*sin(idle_t*1.3)+affection*0.03
 	if holding: hold_time+=delta; affection=min(1.0,affection+delta*0.02); if hold_time>0.42: set_light_state("held")
+
+func update_autonomy(delta):
+	autonomous_timer-=delta
+	if autonomous_timer<=0:
+		autonomous_timer=randf_range(2.8,6.5)
+		autonomous_target=light_center+Vector2(randf_range(-85,85),randf_range(-55,65))
+	light_center=light_center.lerp(autonomous_target,1.0-pow(0.22,delta))
+	if page=="quiet":
+		quiet_elapsed+=delta
+		if quiet_elapsed>18.0:
+			quiet_elapsed=0.0
+			var phrases=["I'm here.","Take your time.","We don't have to do anything.","Just stay for a while."]
+			var q=label(phrases.pick_random(),16,Vector2(40,960),Color(0.7,0.88,1,0.52)); var tw=create_tween(); tw.tween_property(q,"modulate:a",0.0,2.5).set_delay(4.0); tw.tween_callback(q.queue_free)
 
 func set_light_state(s:String):
 	var p="res://assets/light/%s.png"%s

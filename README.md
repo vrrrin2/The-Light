@@ -6,10 +6,12 @@ Made by Yeamin Kabir Rintu.
 
 Dedicated to my lovely wife, Ashfia Khanam Joty - the light of my life.
 
-## V1.0
+## V2.0 One-Go
 - First-run name and age profile stored locally
 - Keep It Alive: left/right fire-wisp survival game
-- My Light: Interaction, Breathing, Talk
+- My Light: Interaction, Breathing including Follow My Light, Talk
+- Autonomous Light drift and Quiet Together spontaneous messages
+- Live generative AI intentionally not embedded: Talk uses private offline English/Bangla companion responses until an AI provider/API is configured
 - Quiet Together
 - Premium blue/cyan living-Light visual direction
 - Smooth procedural motion layered over key-pose art
