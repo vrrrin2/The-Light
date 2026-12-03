@@ -1,5 +1,6 @@
 extends Control
-## The Light - app shell: profile, language, navigation, back/close, haptics, shake, ratings, journal, calm card.
+## The Light - app shell: profile, language, navigation, back/close, haptics, shake, heart check-in,
+## ratings, journal and calm cards.
 
 const UI = preload("res://scripts/UI.gd")
 const LightScript = preload("res://scripts/Light.gd")
@@ -7,12 +8,16 @@ const SkyScript = preload("res://scripts/Sky.gd")
 const AudioScript = preload("res://scripts/Audio.gd")
 const RippleScript = preload("res://scripts/Ripple.gd")
 const Lang = preload("res://scripts/Lang.gd")
+const Lang2 = preload("res://scripts/Lang2.gd")
+const HeartUI = preload("res://scripts/HeartUI.gd")
 const Words = preload("res://scripts/Words.gd")
 
-const VERSION := "1.2.0"
+const VERSION := "2.0.0"
 const SAVE_PATH := "user://the_light_save.json"
 const CONFIG_SCRIPT := "res://scripts/Config.gd"
-const FIRE_NAMES := ["Joty", "Nur", "Lumi", "Tara", "Jonaki"]
+const DEFAULT_NAME := "Light"
+const STYLE_NAMES := ["Living Flame", "Fire Bird", "Energy Orb"]
+const STYLE_ICONS := ["flame", "bird", "orb"]
 const PASSCODE := "777"
 
 const PAGES := {
@@ -24,6 +29,7 @@ const PAGES := {
 	"breathe": preload("res://scripts/pages/BreathePage.gd"),
 	"talk": preload("res://scripts/pages/TalkPage.gd"),
 	"quiet": preload("res://scripts/pages/QuietPage.gd"),
+	"sleep": preload("res://scripts/pages/SleepPage.gd"),
 	"settings": preload("res://scripts/pages/SettingsPage.gd"),
 }
 
@@ -34,11 +40,12 @@ const THEMES := [
 ]
 
 var profile: Dictionary = {
-	"name": "", "age": 0, "fire": "", "best": 0, "affection": 0.0, "playful": 0.0,
+	"name": "", "age": 0, "fire": "", "style": 0, "best": 0, "affection": 0.0, "playful": 0.0,
 	"sound": true, "music": true, "haptics": true, "theme": 0, "lang": "en",
 	"breath_min": 0.0, "quiet_min": 0.0, "games": 0, "visits": 0,
 	"guide_seen": false, "keep_seen": false, "rate_next": 3, "my_ratings": [], "rate_queue": [],
-	"journal": {}, "stars": [], "mood_day": "", "star_day": "",
+	"journal": {}, "stars": [], "star_day": "", "heart": {}, "heart_log": [],
+	"sleep_min": 10, "sleep_vol": 0.8, "sleep_cat": 0, "sleep_track": "",
 }
 
 var sky = null
@@ -48,7 +55,8 @@ var fx_top: Node2D
 var holder: Control
 var overlay: Control
 var toast: Label
-var shake_label: Label
+var float_card: PanelContainer
+var float_label: Label
 var page = null
 var page_name: String = ""
 var dialog: Control = null
@@ -70,9 +78,11 @@ var _last_back: float = -10.0
 var _jsb: Object = null
 var _js_back_cb = null
 var _toast_tween: Tween = null
+var _float_tween: Tween = null
 var _acc_prev: Vector3 = Vector3.ZERO
 var _shake_hits: Array = []
 var _shake_cool: float = 0.0
+var _shake_bag: Array = []
 var _step: String = "boot"
 var _step_t: float = 0.0
 
@@ -107,10 +117,20 @@ func _ready() -> void:
 	overlay.add_child(toast)
 	UI.place(toast, 0.06, 0.88, 0.94, 0.88, 0.0, -50.0, 0.0, 50.0)
 	toast.modulate.a = 0.0
-	shake_label = UI.label("", 30, Color(0.92, 0.97, 1.0))
-	overlay.add_child(shake_label)
-	UI.place(shake_label, 0.0, 0.5, 1.0, 0.5, 50.0, 120.0, -50.0, 300.0)
-	shake_label.modulate.a = 0.0
+
+	# Floating message card for shaky moments: its own layer, never pushes or resizes the page.
+	float_card = PanelContainer.new()
+	float_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fsb: StyleBoxFlat = UI.box(Color(0.07, 0.11, 0.21, 0.92), Color(0.55, 0.85, 1.0, 0.35), 30, 1, 30, 22)
+	fsb.shadow_color = Color(0.35, 0.62, 1.0, 0.22)
+	fsb.shadow_size = 18
+	float_card.add_theme_stylebox_override("panel", fsb)
+	overlay.add_child(float_card)
+	UI.place(float_card, 0.07, 0.0, 0.93, 0.0, 0.0, 26.0, 0.0, 26.0)
+	float_label = UI.label("", 27, Color(0.93, 0.97, 1.0))
+	float_card.add_child(float_label)
+	float_card.modulate.a = 0.0
+	float_card.visible = false
 
 	audio = AudioScript.new()
 	add_child(audio)
@@ -162,8 +182,20 @@ func player_name() -> String:
 
 
 func fire_name() -> String:
-	var n: String = str(profile.get("fire", ""))
-	return n if n != "" else "Joty"
+	var n: String = str(profile.get("fire", "")).strip_edges()
+	return n if n != "" else DEFAULT_NAME
+
+
+func style_index() -> int:
+	return clampi(int(profile.get("style", 0)), 0, 2)
+
+
+func style_names() -> Array:
+	return STYLE_NAMES
+
+
+func style_icons() -> Array:
+	return STYLE_ICONS
 
 
 func lang() -> String:
@@ -177,22 +209,21 @@ func lang() -> String:
 func t(key: String) -> String:
 	var s: String = key
 	var l: String = lang()
-	if l != "en" and Lang.S.has(key):
+	if l != "en" and Lang2.S.has(key):
+		var arr2: Array = Lang2.S[key]
+		s = str(arr2[0]) if l == "bn" else str(arr2[1])
+	elif l != "en" and Lang.S.has(key):
 		var arr: Array = Lang.S[key]
 		s = str(arr[0]) if l == "bn" else str(arr[1])
 	return s.replace("{fire}", fire_name()).replace("{name}", str(profile.get("name", "")))
 
 
-## A random line from Words (dictionary of {en, bn, bl} arrays).
+## A random line from a {en, bn, bl} pool.
 func line(pool: Dictionary) -> String:
 	var arr: Array = pool.get(lang(), pool.get("en", []))
 	if arr.is_empty():
 		return ""
 	return str(arr[randi() % arr.size()]).replace("{fire}", fire_name()).replace("{name}", player_name())
-
-
-func fire_names() -> Array:
-	return FIRE_NAMES
 
 
 func themes() -> Array:
@@ -251,6 +282,7 @@ func apply_settings() -> void:
 	sky.set_param("glow_color", td["glow"])
 	sky.set_param("accent_color", td["accent"])
 	light.set_palette(td["core"], td["aura"])
+	light.set_style(style_index())
 	light.warmth = aff_norm()
 
 
@@ -294,7 +326,6 @@ func haptic(ms: int, amp: float = 0.6) -> void:
 		Input.vibrate_handheld(maxi(ms, 20), clampf(amp, 0.3, 1.0))
 
 
-## pattern: [[delay_s, ms, amp], ...]
 func haptic_seq(pattern: Array) -> void:
 	for p in pattern:
 		var a: Array = p
@@ -350,6 +381,24 @@ func toast_msg(text: String, dur: float = 2.6) -> void:
 	_toast_tween.tween_property(toast, "modulate:a", 0.0, 0.6)
 
 
+## A soft floating message card at the top safe area. It never moves or covers controls' input.
+func float_msg(text: String, dur: float = 6.0) -> void:
+	float_label.text = text
+	float_card.visible = true
+	float_card.reset_size()
+	if _float_tween != null and _float_tween.is_valid():
+		_float_tween.kill()
+	float_card.modulate.a = 0.0
+	float_card.offset_top = 46.0
+	_float_tween = create_tween()
+	_float_tween.set_parallel(true)
+	_float_tween.tween_property(float_card, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+	_float_tween.tween_property(float_card, "offset_top", 26.0, 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_float_tween.chain().tween_interval(dur)
+	_float_tween.chain().tween_property(float_card, "modulate:a", 0.0, 1.2)
+	_float_tween.chain().tween_callback(func() -> void: float_card.visible = false)
+
+
 func over_ui(pos: Vector2, ctrls: Array) -> bool:
 	if dialog != null:
 		return true
@@ -379,9 +428,20 @@ func load_profile() -> void:
 		var d: Dictionary = data
 		for k in d.keys():
 			profile[k] = d[k]
+	# repair anything old or invalid
 	var l: String = str(profile.get("lang", "en"))
 	if l != "en" and l != "bn" and l != "bl":
 		profile["lang"] = "en"
+	profile["style"] = clampi(int(profile.get("style", 0)), 0, 2)
+	profile["sleep_min"] = clampi(int(profile.get("sleep_min", 10)), 2, 20)
+	profile["sleep_vol"] = clampf(float(profile.get("sleep_vol", 0.8)), 0.0, 1.0)
+	profile["sleep_cat"] = clampi(int(profile.get("sleep_cat", 0)), 0, 2)
+	for key in ["journal", "heart"]:
+		if not (profile.get(key) is Dictionary):
+			profile[key] = {}
+	for key in ["stars", "my_ratings", "rate_queue"]:
+		if not (profile.get(key) is Array):
+			profile[key] = []
 
 
 func save_profile() -> void:
@@ -393,10 +453,7 @@ func save_profile() -> void:
 
 
 func journal_add(field: String, amount: float) -> void:
-	var j = profile.get("journal", {})
-	if not (j is Dictionary):
-		j = {}
-	var jd: Dictionary = j
+	var jd: Dictionary = profile.get("journal", {})
 	var day: String = today()
 	var e = jd.get(day, {})
 	if not (e is Dictionary):
@@ -477,7 +534,7 @@ func _intro() -> void:
 		catcher.queue_free()
 	light.set_expr("happy", 1.5)
 	light.pulse(0.6)
-	audio.fx("bowl", -4.0, 1.0)
+	audio.fx("wake", -5.0, 1.0)
 	haptic_named("happy")
 	var title: Label = UI.label("The Light", 64, UI.C_TEXT)
 	overlay.add_child(title)
@@ -496,7 +553,7 @@ func _intro() -> void:
 		go("home")
 
 
-# ------------------------------------------------------------------ back + close
+# ------------------------------------------------------------------ back + close + app life
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		handle_back()
@@ -506,6 +563,9 @@ func _notification(what: int) -> void:
 		if page != null and is_instance_valid(page) and page.has_method("on_app_pause"):
 			page.call("on_app_pause")
 		save_profile()
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		if page != null and is_instance_valid(page) and page.has_method("on_app_resume"):
+			page.call("on_app_resume")
 
 
 func _input(event: InputEvent) -> void:
@@ -518,11 +578,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = event
-		if st.pressed and light != null:
+		if st.pressed and light != null and dialog == null:
 			light.feel(st.position)
 	elif event is InputEventScreenDrag:
 		var sd: InputEventScreenDrag = event
-		if light != null:
+		if light != null and dialog == null:
 			light.feel(sd.position)
 
 
@@ -575,22 +635,21 @@ func _dialog_shell(title: String, body: String, scroll_h: float = 0.0) -> VBoxCo
 	d.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.09, 0.17, 0.98), Color(0.55, 0.85, 1.0, 0.22), 40, 1, 36, 34))
+	panel.add_theme_stylebox_override("panel", UI.box(Color(0.06, 0.09, 0.17, 0.98), Color(0.55, 0.85, 1.0, 0.22), 40, 1, 34, 32))
 	d.add_child(panel)
-	UI.place(panel, 0.06, 0.5, 0.94, 0.5)
+	UI.place(panel, 0.05, 0.5, 0.95, 0.5)
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 20)
+	box.add_theme_constant_override("separation", 18)
 	panel.add_child(box)
 	if title != "":
-		box.add_child(UI.label(title, 34, UI.C_TEXT))
+		box.add_child(UI.label(title, 33, UI.C_TEXT))
 	if body != "":
-		box.add_child(UI.label(body, 25, UI.C_MUTED))
+		box.add_child(UI.label(body, 24, UI.C_MUTED))
 	var inner: VBoxContainer = box
 	if scroll_h > 0.0:
-		var sc := ScrollContainer.new()
-		sc.custom_minimum_size = Vector2(0, minf(scroll_h, vs().y * 0.6))
-		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var sc: ScrollContainer = UI.scroll_area()
+		sc.custom_minimum_size = Vector2(0, minf(scroll_h, vs().y * 0.58))
 		box.add_child(sc)
 		inner = VBoxContainer.new()
 		inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -612,7 +671,7 @@ func _outer(inner: VBoxContainer) -> VBoxContainer:
 func _button_row(box: VBoxContainer) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 18)
+	row.add_theme_constant_override("separation", 16)
 	box.add_child(row)
 	return row
 
@@ -620,8 +679,8 @@ func _button_row(box: VBoxContainer) -> HBoxContainer:
 func confirm(title: String, body: String, yes_text: String, no_text: String, on_yes: Callable) -> void:
 	var box: VBoxContainer = _dialog_shell(title, body)
 	var row: HBoxContainer = _button_row(box)
-	var no_b: Button = pill(no_text, 28, false)
-	var yes_b: Button = pill(yes_text, 28, true)
+	var no_b: Button = pill(no_text, 27, false)
+	var yes_b: Button = pill(yes_text, 27, true)
 	no_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	yes_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(no_b)
@@ -635,7 +694,7 @@ func confirm(title: String, body: String, yes_text: String, no_text: String, on_
 
 func info(title: String, body: String, ok_text: String) -> void:
 	var box: VBoxContainer = _dialog_shell(title, body)
-	var ok_b: Button = pill(ok_text, 28, true)
+	var ok_b: Button = pill(ok_text, 27, true)
 	box.add_child(ok_b)
 	ok_b.pressed.connect(close_dialog)
 
@@ -647,14 +706,13 @@ func guide(title: String, rows: Array) -> void:
 		var row := VBoxContainer.new()
 		row.add_theme_constant_override("separation", 2)
 		inner.add_child(row)
-		row.add_child(UI.label(t(str(ra[0])), 25, UI.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT))
-		row.add_child(UI.label(t(str(ra[1])), 24, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT))
-	var ok_b: Button = pill(t("Got it"), 28, true)
+		row.add_child(UI.label(t(str(ra[0])), 24, UI.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT))
+		row.add_child(UI.label(t(str(ra[1])), 23, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT))
+	var ok_b: Button = pill(t("Got it"), 27, true)
 	_outer(inner).add_child(ok_b)
 	ok_b.pressed.connect(close_dialog)
 
 
-## A dialog with a text box. on_ok receives the text.
 func prompt(title: String, body: String, placeholder: String, ok_text: String, on_ok: Callable, max_len: int = 120, numeric: bool = false) -> void:
 	var box: VBoxContainer = _dialog_shell(title, body)
 	var e: LineEdit = UI.line_edit(placeholder, max_len)
@@ -663,8 +721,8 @@ func prompt(title: String, body: String, placeholder: String, ok_text: String, o
 		e.secret = true
 	box.add_child(e)
 	var row: HBoxContainer = _button_row(box)
-	var no_b: Button = pill(t("Cancel"), 28, false)
-	var ok_b: Button = pill(ok_text, 28, true)
+	var no_b: Button = pill(t("Cancel"), 27, false)
+	var ok_b: Button = pill(ok_text, 27, true)
 	no_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ok_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(no_b)
@@ -688,8 +746,130 @@ func close_dialog() -> void:
 	dialog = null
 
 
+# ------------------------------------------------------------------ How is your heart?
+func open_heart() -> void:
+	HeartUI.show_history(self)
+
+
+func _v1_open_heart() -> void:
+	var h: Dictionary = profile.get("heart", {})
+	var answers = h.get("answers", [])
+	if answers is Array and (answers as Array).size() == Words.HEART_Q.size():
+		show_heart_summary()
+	else:
+		heart_quiz()
+
+
+func heart_quiz() -> void:
+	var answers: Array = []
+	_heart_question(0, answers)
+
+
+func _heart_question(i: int, answers: Array) -> void:
+	var q: Dictionary = Words.HEART_Q[i]
+	var box: VBoxContainer = _dialog_shell(t("How is your heart?"), "%d / %d" % [i + 1, Words.HEART_Q.size()])
+	box.add_child(UI.label(t(str(q["q"])), 28, UI.C_TEXT))
+	var opts: Array = q["a"]
+	for k in range(opts.size()):
+		var score: int = 3 - k
+		var b: Button = pill(t(str(opts[k])), 25, false)
+		b.custom_minimum_size = Vector2(0, 76)
+		box.add_child(b)
+		b.pressed.connect(func() -> void:
+			var a2: Array = answers.duplicate()
+			a2.append(score)
+			light.set_expr("love" if score <= 1 else "happy", 1.0)
+			if a2.size() >= Words.HEART_Q.size():
+				_heart_save(a2)
+				show_heart_summary()
+			else:
+				_heart_question(i + 1, a2)
+		)
+	if i > 0:
+		var back_b: Button = pill(t("Back"), 24, false)
+		box.add_child(back_b)
+		back_b.pressed.connect(func() -> void:
+			var a3: Array = answers.duplicate()
+			a3.pop_back()
+			_heart_question(i - 1, a3)
+		)
+
+
+func _heart_save(answers: Array) -> void:
+	var total: int = 0
+	for a in answers:
+		total += clampi(int(a), 0, 3)
+	profile["heart"] = {"answers": answers, "score": total, "date": today()}
+	journal_add("heart", 1.0)
+	save_profile()
+
+
+## Builds the summary straight from the saved answers, so it always matches what was chosen.
+func heart_summary_lines() -> Dictionary:
+	var h: Dictionary = profile.get("heart", {})
+	var answers: Array = h.get("answers", [])
+	var total: int = 0
+	for a in answers:
+		total += clampi(int(a), 0, 3)
+	var band: Dictionary = Words.HEART_BANDS[Words.HEART_BANDS.size() - 1]
+	for b in Words.HEART_BANDS:
+		if total >= int(b["min"]):
+			band = b
+			break
+	var areas: Array = []
+	var lowest: Array = []
+	var low_score: int = 99
+	for i in range(mini(answers.size(), Words.HEART_Q.size())):
+		var q: Dictionary = Words.HEART_Q[i]
+		var sc: int = clampi(int(answers[i]), 0, 3)
+		var opt: String = str(q["a"][3 - sc])
+		areas.append("%s:  %s" % [t(str(q["area"])), t(opt)])
+		if sc < low_score:
+			low_score = sc
+			lowest = [str(q["area"])]
+		elif sc == low_score:
+			lowest.append(str(q["area"]))
+	var tips: Array = []
+	if low_score <= 1:
+		for ar in lowest:
+			tips.append(t(str(Words.HEART_TIPS[ar])))
+	return {"title": t(str(band["title"])), "text": t(str(band["text"])), "areas": areas, "tips": tips, "score": total, "date": str(h.get("date", ""))}
+
+
+func show_heart_summary() -> void:
+	var s: Dictionary = heart_summary_lines()
+	var inner: VBoxContainer = _dialog_shell(t("Your heart today"), "", 640.0)
+	var ic: Control = UI.icon("heart", 70, Color(1.0, 0.62, 0.72))
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	inner.add_child(ic)
+	inner.add_child(UI.label(str(s["title"]), 36, UI.C_WARM))
+	inner.add_child(UI.label(str(s["text"]), 24, UI.C_TEXT))
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.08), 24, 1, 22, 16))
+	inner.add_child(card)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	card.add_child(list)
+	for a in s["areas"]:
+		list.add_child(UI.label(str(a), 22, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+	for tip in s["tips"]:
+		inner.add_child(UI.label("•  " + str(tip), 22, UI.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT))
+	inner.add_child(UI.label("%s  %s" % [t("Checked on"), str(s["date"])], 19, UI.C_FAINT))
+	var row: HBoxContainer = _button_row(_outer(inner))
+	var again: Button = pill(t("Check again"), 25, false)
+	var ok_b: Button = pill(t("Close"), 25, true)
+	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ok_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(again)
+	row.add_child(ok_b)
+	again.pressed.connect(heart_quiz)
+	ok_b.pressed.connect(close_dialog)
+	light.set_expr("love", 2.0)
+	audio.fx("coo", -8.0)
+	haptic_named("heart")
+
+
 # ------------------------------------------------------------------ games, ratings, feedback
-## Call after each finished game (Keep It Alive round or full breathing session).
 func game_finished() -> void:
 	profile["games"] = int(profile.get("games", 0)) + 1
 	journal_add("g", 1.0)
@@ -715,7 +895,7 @@ func ask_rating() -> void:
 	var picked: Array = [-1]
 	var btns: Array = []
 	var cols: Array = [Color(0.55, 0.58, 0.7), Color(0.55, 0.62, 0.85), Color(0.5, 0.7, 0.95), Color(0.45, 0.8, 1.0), Color(0.55, 0.9, 0.9), Color(1.0, 0.85, 0.55)]
-	var send_b: Button = pill(t("Send"), 28, true)
+	var send_b: Button = pill(t("Send"), 27, true)
 	send_b.disabled = true
 	for i in range(6):
 		var b: Button = UI.pill(str(i), 30, false)
@@ -734,14 +914,14 @@ func ask_rating() -> void:
 		)
 	var ends := HBoxContainer.new()
 	box.add_child(ends)
-	var bad: Label = UI.label(t("Bad"), 22, UI.C_FAINT, HORIZONTAL_ALIGNMENT_LEFT)
+	var bad: Label = UI.label(t("Bad"), 21, UI.C_FAINT, HORIZONTAL_ALIGNMENT_LEFT)
 	bad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ends.add_child(bad)
-	var good: Label = UI.label(t("Good"), 22, UI.C_FAINT, HORIZONTAL_ALIGNMENT_RIGHT)
+	var good: Label = UI.label(t("Good"), 21, UI.C_FAINT, HORIZONTAL_ALIGNMENT_RIGHT)
 	good.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ends.add_child(good)
 	var brow: HBoxContainer = _button_row(box)
-	var later: Button = pill(t("Later"), 28, false)
+	var later: Button = pill(t("Later"), 27, false)
 	later.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	send_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brow.add_child(later)
@@ -801,8 +981,7 @@ func _flush_rating_queue() -> void:
 			if not q2.is_empty():
 				_flush_rating_queue()
 	)
-	var err: int = http.request(db_url + "/ratings.json", PackedStringArray(["Content-Type: application/json"]), HTTPClient.METHOD_POST, JSON.stringify(rec))
-	if err != OK:
+	if http.request(db_url + "/ratings.json", PackedStringArray(["Content-Type: application/json"]), HTTPClient.METHOD_POST, JSON.stringify(rec)) != OK:
 		http.queue_free()
 
 
@@ -818,9 +997,9 @@ func open_feedback() -> void:
 
 func _show_summary() -> void:
 	var inner: VBoxContainer = _dialog_shell(t("Feedback summary"), "", 820.0)
-	var status: Label = UI.label(t("Loading..."), 24, UI.C_MUTED)
+	var status: Label = UI.label(t("Loading..."), 23, UI.C_MUTED)
 	inner.add_child(status)
-	var ok_b: Button = pill(t("Close"), 28, true)
+	var ok_b: Button = pill(t("Close"), 27, true)
 	_outer(inner).add_child(ok_b)
 	ok_b.pressed.connect(close_dialog)
 	if db_url == "":
@@ -865,9 +1044,9 @@ func _avg(arr: Array, plat: String) -> String:
 
 func _fill_summary(inner: VBoxContainer, status: Label, arr: Array, note: String) -> void:
 	status.text = note if note != "" else t("All players")
-	inner.add_child(UI.label("%s   %s" % [t("All"), _avg(arr, "")], 30, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT))
-	inner.add_child(UI.label("%s   %s" % [t("Web"), _avg(arr, "Web")], 26, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
-	inner.add_child(UI.label("%s   %s" % [t("App"), _avg(arr, "App")], 26, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+	inner.add_child(UI.label("%s   %s" % [t("All"), _avg(arr, "")], 29, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT))
+	inner.add_child(UI.label("%s   %s" % [t("Web"), _avg(arr, "Web")], 25, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+	inner.add_child(UI.label("%s   %s" % [t("App"), _avg(arr, "App")], 25, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
 	var counts: Array = [0, 0, 0, 0, 0, 0]
 	for r in arr:
 		var d: Dictionary = r
@@ -880,21 +1059,22 @@ func _fill_summary(inner: VBoxContainer, status: Label, arr: Array, note: String
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
 		inner.add_child(row)
-		var lab: Label = UI.label(str(i), 24, UI.C_TEXT)
+		var lab: Label = UI.label(str(i), 23, UI.C_TEXT)
 		lab.custom_minimum_size = Vector2(30, 0)
 		row.add_child(lab)
 		var bar := ColorRect.new()
 		bar.color = Color(0.55, 0.85, 1.0, 0.55)
-		bar.custom_minimum_size = Vector2(maxf(4.0, 380.0 * float(counts[i]) / float(mx)), 22)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.custom_minimum_size = Vector2(maxf(4.0, 360.0 * float(counts[i]) / float(mx)), 22)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(bar)
-		row.add_child(UI.label(str(counts[i]), 22, UI.C_MUTED))
-	inner.add_child(UI.label(t("Latest"), 24, UI.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT))
+		row.add_child(UI.label(str(counts[i]), 21, UI.C_MUTED))
+	inner.add_child(UI.label(t("Latest"), 23, UI.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT))
 	arr.sort_custom(func(a, b) -> bool: return str(a.get("date", "")) > str(b.get("date", "")))
 	var n: int = 0
 	for r in arr:
 		var d: Dictionary = r
-		inner.add_child(UI.label("%d / 5   ·   %s (%s)   ·   %s   ·   %s" % [int(d.get("rating", 0)), str(d.get("player", "?")), str(d.get("fire", "")), str(d.get("platform", "")), str(d.get("date", "")).substr(0, 10)], 21, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
+		inner.add_child(UI.label("%d / 5   ·   %s (%s)   ·   %s   ·   %s" % [int(d.get("rating", 0)), str(d.get("player", "?")), str(d.get("fire", "")), str(d.get("platform", "")), str(d.get("date", "")).substr(0, 10)], 20, UI.C_MUTED, HORIZONTAL_ALIGNMENT_LEFT))
 		n += 1
 		if n >= 25:
 			break
@@ -977,22 +1157,28 @@ func _shake_tick(delta: float) -> void:
 		shake_moment()
 
 
+func _next_shake_line() -> String:
+	var arr: Array = Words.SHAKE.get(lang(), Words.SHAKE["en"])
+	if _shake_bag.is_empty():
+		for i in range(arr.size()):
+			_shake_bag.append(i)
+		_shake_bag.shuffle()
+	var i: int = clampi(int(_shake_bag.pop_back()), 0, arr.size() - 1)
+	return str(arr[i]).replace("{fire}", fire_name()).replace("{name}", player_name())
+
+
 func shake_moment() -> void:
-	_shake_cool = 9.0
+	_shake_cool = 10.0
 	light.shake(1.3)
 	light.set_expr("dizzy", 1.8)
 	haptic_named("shake")
 	audio.fx("whoosh", -6.0, 0.9)
 	await get_tree().create_timer(1.8).timeout
-	light.set_expr("love", 3.0)
+	light.set_expr("encouraged", 3.0)
 	light.pulse(0.6)
-	audio.fx("bowl", -6.0, 1.0)
+	audio.fx("coo", -6.0)
 	haptic(60, 0.5)
-	shake_label.text = line(Words.SHAKE)
-	var tw := create_tween()
-	tw.tween_property(shake_label, "modulate:a", 1.0, 0.8)
-	tw.tween_interval(6.0)
-	tw.tween_property(shake_label, "modulate:a", 0.0, 1.2)
+	float_msg(_next_shake_line(), 6.0)
 
 
 # ------------------------------------------------------------------ web bridge
@@ -1061,7 +1247,7 @@ func _run_autotest() -> void:
 	print("AUTOTEST start")
 	step("boot")
 	await wait(0.3)
-	for n in ["setup", "home", "keep", "mylight", "interact", "breathe", "talk", "quiet", "settings"]:
+	for n in ["setup", "home", "keep", "mylight", "interact", "breathe", "talk", "quiet", "sleep", "settings"]:
 		step(n)
 		go(n)
 		await wait(0.6)
@@ -1069,6 +1255,20 @@ func _run_autotest() -> void:
 		if page.has_method("autotest"):
 			await page.autotest()
 		close_dialog()
+	step("styles")
+	for s in [1, 2, 0]:
+		profile["style"] = s
+		apply_settings()
+		await wait(0.3)
+	step("heart")
+	heart_quiz()
+	_heart_save([3, 1, 0, 2, 1])
+	var hs: Dictionary = heart_summary_lines()
+	if int(hs["score"]) != 7 or str(hs["title"]) != t("Tender"):
+		push_error("AUTOTEST heart summary mismatch")
+	show_heart_summary()
+	await wait(0.3)
+	close_dialog()
 	step("rating")
 	ask_rating()
 	await wait(0.3)
@@ -1078,10 +1278,6 @@ func _run_autotest() -> void:
 	await wait(0.3)
 	shake_moment()
 	await wait(2.2)
-	step("summary")
-	_show_summary()
-	await wait(0.5)
-	close_dialog()
 	step("back")
 	go("talk")
 	await wait(0.3)

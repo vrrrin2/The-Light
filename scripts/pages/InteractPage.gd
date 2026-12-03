@@ -1,5 +1,5 @@
 extends Control
-## Play: your fire reacts to how you touch it. A gesture guide shows on the first visit and via "?".
+## Play: your Light reacts to every gesture with its own emotion, motion, glow, sound and vibration.
 
 const UI = preload("res://scripts/UI.gd")
 
@@ -51,6 +51,7 @@ var home: Vector2 = Vector2.ZERO
 var mood_t: float = 0.0
 var affection: float = 0.0
 var playful: float = 0.0
+var _tap_pending: float = -1.0
 
 
 func setup(m) -> void:
@@ -60,13 +61,13 @@ func setup(m) -> void:
 	affection = float(main.profile.get("affection", 0.0))
 	playful = float(main.profile.get("playful", 0.0))
 	main.light.go_to(home)
-	main.light.size_mul = 1.2
+	main.light.size_mul = 1.3
 	main.light.wander = true
-	main.light.wander_radius = 110.0 + clampf(playful * 4.0, 0.0, 100.0)
+	main.light.wander_radius = 100.0 + clampf(playful * 4.0, 0.0, 100.0)
 	main.light.wander_speed = 0.8 + clampf(playful * 0.02, 0.0, 0.6)
 	main.light.stiffness = 6.0
 	main.light.damping = 3.8
-	main.light.set_base("happy" if affection > 10.0 else "calm")
+	main.light.set_base("happy" if affection > 10.0 else "curious")
 	main.audio.pad_db = -11.0
 	ui_nodes.append(main.back_button(self))
 	var help: Button = main.icon_button("help", 84.0)
@@ -78,12 +79,12 @@ func setup(m) -> void:
 	mood_label = UI.label("", 23, UI.C_ACCENT)
 	add_child(mood_label)
 	UI.place(mood_label, 0.0, 0.0, 1.0, 0.0, 130.0, 124.0, -130.0, 166.0)
-	hint_label = UI.label(main.t("Tap ? to see all gestures"), 23, UI.C_FAINT)
+	hint_label = UI.label(main.t("Tap ? to see all gestures"), 22, UI.C_FAINT)
 	add_child(hint_label)
 	UI.place(hint_label, 0.0, 1.0, 1.0, 1.0, 40.0, -130.0, -40.0, -60.0)
 	breath_label = UI.label("", 38, UI.C_TEXT)
 	add_child(breath_label)
-	UI.place(breath_label, 0.0, 0.78, 1.0, 0.78, 40.0, -40.0, -40.0, 40.0)
+	UI.place(breath_label, 0.0, 0.80, 1.0, 0.80, 40.0, -40.0, -40.0, 40.0)
 	breath_label.modulate.a = 0.0
 	_mood("Curious" if affection < 10.0 else "Happy")
 	if not bool(main.profile.get("guide_seen", false)):
@@ -120,6 +121,20 @@ func _hint(text: String) -> void:
 	hint_label.text = main.t(text)
 	hint_label.modulate.a = 0.0
 	create_tween().tween_property(hint_label, "modulate:a", 1.0, 0.5)
+
+
+## One reaction = emotion + motion + glow + sound + haptic, always together.
+func _react(expr: String, dur: float, sfx: String, vol: float, hap: String, pulse: float = 0.0, mood: String = "") -> void:
+	var lt = main.light
+	lt.set_expr(expr, dur)
+	if pulse > 0.0:
+		lt.pulse(pulse)
+	if sfx != "":
+		main.audio.fx(sfx, vol)
+	if hap != "":
+		main.haptic_named(hap)
+	if mood != "":
+		_mood(mood)
 
 
 func _input(event: InputEvent) -> void:
@@ -173,15 +188,12 @@ func _press(pos: Vector2) -> void:
 	var lt = main.light
 	var dist: float = pos.distance_to(lt.position)
 	on_light = dist < lt.hit_radius()
-	if lt.free_mode and dist < lt.hit_radius() * 1.7:
+	if lt.free_mode and dist < lt.hit_radius() * 1.8:
 		lt.free_mode = false
 		lt.vel = Vector2.ZERO
-		lt.pulse(0.6)
-		lt.set_expr("giggle", 1.5)
-		main.audio.chord(4, -7.0)
-		main.haptic_named("catch")
+		main.audio.chord(4, -8.0)
+		_react("giggle", 1.5, "giggle", -6.0, "catch", 0.6, "Delighted")
 		_hint("You caught {fire}!")
-		_mood("Delighted")
 		affection += 1.0
 		on_light = true
 		return
@@ -194,6 +206,7 @@ func _press(pos: Vector2) -> void:
 		main.audio.note(ni, -9.0)
 		main.ripple(pos, Color(0.7, 0.9, 1.0), 110.0, 1.5, 2.0)
 		main.haptic(22, 0.35)
+		lt.set_expr("curious", 0.8)
 		last_angle = (pos - lt.position).angle()
 		circle_ready = dist > 80.0 and dist < 420.0
 
@@ -201,8 +214,9 @@ func _press(pos: Vector2) -> void:
 func _drag(pos: Vector2) -> void:
 	moved += pos.distance_to(last_pos)
 	var lt = main.light
-	if on_light and moved > 18.0:
+	if on_light and moved > 18.0 and not dragging:
 		dragging = true
+		_react("happy", 0.6, "coo", -9.0, "soft", 0.2, "Carried")
 	if not on_light and circle_ready and orbit_t <= 0.0:
 		var ang: float = (pos - lt.position).angle()
 		circle_acc += wrapf(ang - last_angle, -PI, PI)
@@ -224,11 +238,8 @@ func _release(pos: Vector2) -> void:
 		var rv: Vector2 = _release_velocity()
 		if rv.length() > 900.0:
 			lt.fling(rv.limit_length(2400.0) * 0.85)
-			lt.set_expr("surprised", 1.2)
-			main.audio.fx("whoosh", -6.0, 1.0)
-			main.haptic_named("fly")
+			_react("surprised", 1.2, "whee", -5.0, "fly", 0.3, "Wheee!")
 			_hint("Catch {fire} when it slows down!")
-			_mood("Wheee!")
 			playful += 1.0
 	on_light = false
 	dragging = false
@@ -256,32 +267,28 @@ func _tap_light() -> void:
 		tap_times.pop_front()
 	if tap_times.size() >= 5:
 		tap_times.clear()
+		_tap_pending = -1.0
 		var away := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized()
 		if away == Vector2.ZERO:
 			away = Vector2.RIGHT
-		lt.set_expr("shy", 2.5)
-		lt.fling(away * 1300.0)
-		main.audio.note(7, -8.0)
-		main.haptic_named("fly")
+		lt.fling(away * 1200.0)
+		_react("shy", 2.5, "shy", -6.0, "fly", 0.0, "Shy")
 		_hint("Too fast! {fire} got shy and ran away. Catch it gently.")
-		_mood("Shy")
 		playful += 1.0
 	elif now - last_tap < 0.32:
-		lt.set_expr("happy", 1.6)
+		_tap_pending = -1.0
 		lt.burst(14)
-		main.audio.fx("chimes", -8.0)
-		main.haptic_named("happy")
 		main.ripple(lt.position, Color(0.85, 0.95, 1.0), 170.0, 1.2, 2.0)
+		_react("happy", 1.6, "sparkle", -6.0, "happy", 0.4, "Sparkling")
 		playful += 0.5
-		_mood("Sparkling")
 	else:
-		lt.set_expr("giggle", 0.9)
-		lt.pulse(0.45)
-		main.audio.note(randi_range(4, 8), -8.0)
-		main.haptic_named("giggle")
-		affection += 0.3
-		_mood("Giggly")
+		_tap_pending = 0.33
 	last_tap = now
+
+
+func _single_tap() -> void:
+	_react("giggle", 0.9, "giggle", -6.0, "giggle", 0.45, "Giggly")
+	affection += 0.3
 
 
 func _start_orbit(pos: Vector2) -> void:
@@ -289,43 +296,42 @@ func _start_orbit(pos: Vector2) -> void:
 	orbit_center = pos
 	orbit_ang = (main.light.position - pos).angle()
 	circle_acc = 0.0
-	main.light.set_expr("giggle", 3.6)
 	for k in range(4):
 		get_tree().create_timer(0.12 * float(k)).timeout.connect(Callable(main.audio, "note").bind(3 + k * 2, -9.0))
+	_react("playful", 3.6, "sparkle", -8.0, "", 0.3, "Joyful")
 	main.haptic_seq([[0.0, 25, 0.45], [0.12, 25, 0.55], [0.24, 25, 0.65], [0.36, 45, 0.8]])
 	_hint("{fire} is dancing around you")
-	_mood("Joyful")
 	playful += 0.5
 
 
 func _wake(gentle: bool) -> void:
 	var lt = main.light
 	asleep = false
+	lt.asleep_amt = 0.0
 	lt.target_brightness = 1.0
 	lt.breathe_speed = 1.0
-	lt.wander_radius = 110.0
-	lt.size_mul = 1.2
+	lt.wander_radius = 100.0
+	lt.size_mul = 1.3
+	lt.set_base("happy" if affection > 10.0 else "curious")
 	if gentle:
-		lt.set_expr("happy", 1.5)
-		lt.pulse(0.4)
-		main.audio.fx("bowl", -9.0, 1.3)
-		main.haptic_named("happy")
+		_react("encouraged", 1.5, "wake", -6.0, "happy", 0.4, "Awake")
 		_hint("Good morning, little light")
-		_mood("Awake")
 		affection += 0.5
 	else:
-		lt.set_expr("surprised", 1.5)
 		lt.fling(Vector2(randf_range(-1.0, 1.0), -1.0).normalized() * 800.0)
-		main.audio.note(8, -8.0)
-		main.haptic_named("fly")
+		_react("surprised", 1.5, "surprise", -5.0, "fly", 0.0, "Startled")
 		_hint("Oops, you startled {fire}!")
-		_mood("Startled")
 
 
 func _process(delta: float) -> void:
 	now += delta
 	mood_t += delta
 	var lt = main.light
+	if _tap_pending > 0.0:
+		_tap_pending -= delta
+		if _tap_pending <= 0.0:
+			_tap_pending = -1.0
+			_single_tap()
 	var touching: bool = primary != -1
 	if not touching and touches.size() == 0:
 		idle += delta
@@ -341,7 +347,7 @@ func _process(delta: float) -> void:
 		var inhale: bool = ph < 5.0
 		var f: float = ph / 5.0 if inhale else (ph - 5.0) / 5.0
 		var e: float = 0.5 - 0.5 * cos(f * PI)
-		lt.size_mul = lerpf(0.9, 1.6, e) if inhale else lerpf(1.6, 0.9, e)
+		lt.size_mul = lerpf(1.0, 1.7, e) if inhale else lerpf(1.7, 1.0, e)
 		lt.set_base("love")
 		var phase: int = 0 if inhale else 1
 		if phase != two_phase:
@@ -362,8 +368,8 @@ func _process(delta: float) -> void:
 		return
 	else:
 		if two_t > 0.0:
-			lt.set_base("happy" if affection > 10.0 else "calm")
-			lt.size_mul = 1.2
+			lt.set_base("happy" if affection > 10.0 else "curious")
+			lt.size_mul = 1.3
 		two_t = 0.0
 		two_phase = -1
 		breath_label.modulate.a = maxf(0.0, breath_label.modulate.a - delta * 2.0)
@@ -394,8 +400,8 @@ func _process(delta: float) -> void:
 				lt.warmth = clampf(affection / 60.0, 0.0, 1.0)
 				lt.set_expr("love", 0.6)
 				if stroke_t <= 0.0:
-					stroke_t = 0.5
-					main.audio.note(randi_range(0, 4), -11.0)
+					stroke_t = 0.9
+					main.audio.fx("purr", -8.0)
 					main.haptic(25, 0.4)
 				_mood("Loved")
 		elif held > 0.4:
@@ -427,14 +433,16 @@ func _process(delta: float) -> void:
 	if not asleep and idle > 25.0:
 		asleep = true
 		lt.target_brightness = 0.6
+		lt.asleep_amt = 1.0
 		lt.wander_radius = 20.0
-		lt.size_mul = 1.0
+		lt.size_mul = 1.1
 		lt.set_base("sleepy")
 		lt.set_expr("sleepy", 0.1)
+		main.audio.fx("yawn", -8.0)
 		_hint("Shh... {fire} is sleeping. Touch it gently.")
 		_mood("Sleepy")
 	if not asleep and mood_t > 6.0:
-		lt.set_base("happy" if affection > 10.0 else "calm")
+		lt.set_base("happy" if affection > 10.0 else "curious")
 		_mood("Happy" if affection > 10.0 else "Curious")
 
 
@@ -444,6 +452,7 @@ func autotest() -> void:
 	t_down(lp, 0)
 	await main.wait(0.05)
 	t_up(lp, 0)
+	await main.wait(0.5)
 	t_down(Vector2(200, 900), 0)
 	t_down(Vector2(500, 900), 1)
 	await main.wait(0.6)

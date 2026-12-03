@@ -1,13 +1,14 @@
 extends Control
-## Home: the fire greets you by name, asks about your heart once a day, and offers three paths.
+## Home: the Light greets you by name and offers three calm paths.
+## Small secondary controls sit together at the bottom: Sleep | Settings | Heart.
+## On the first opening of each new day, one gentle Heart question appears.
 
 const UI = preload("res://scripts/UI.gd")
 const Words = preload("res://scripts/Words.gd")
+const HeartUI = preload("res://scripts/HeartUI.gd")
 
 var main
 var ui_nodes: Array = []
-var mood_box: VBoxContainer
-var sub_label: Label
 
 
 func setup(m) -> void:
@@ -30,40 +31,22 @@ func setup(m) -> void:
 		greet = "Good evening"
 	else:
 		greet = "A quiet night"
-	var g: Label = UI.label("%s, %s" % [main.t(greet), main.player_name()], 36, UI.C_TEXT)
+	var g: Label = UI.label("%s, %s" % [main.t(greet), main.player_name()], 34, UI.C_TEXT)
 	add_child(g)
-	UI.place(g, 0.0, 0.32, 1.0, 0.32, 40.0, -40.0, -40.0, 20.0)
+	UI.place(g, 0.0, 0.32, 1.0, 0.32, 40.0, -40.0, -40.0, 14.0)
 	var sub_text: String = main.line(Words.WELCOME_BACK) if int(main.profile.get("visits", 0)) > 1 else main.t("{fire} is here with you.")
-	sub_label = UI.label(sub_text, 24, UI.C_MUTED)
-	add_child(sub_label)
-	UI.place(sub_label, 0.0, 0.32, 1.0, 0.32, 40.0, 22.0, -40.0, 100.0)
+	var sub: Label = UI.label(sub_text, 23, UI.C_MUTED)
+	add_child(sub)
+	UI.place(sub, 0.0, 0.32, 1.0, 0.32, 40.0, 16.0, -40.0, 86.0)
 
 	var list := VBoxContainer.new()
 	add_child(list)
-	UI.place(list, 0.0, 0.43, 1.0, 1.0, 40.0, 0.0, -40.0, -150.0)
-	list.add_theme_constant_override("separation", 18)
-
-	if str(main.profile.get("mood_day", "")) != main.today():
-		mood_box = VBoxContainer.new()
-		mood_box.add_theme_constant_override("separation", 10)
-		list.add_child(mood_box)
-		mood_box.add_child(UI.label(main.t("How is your heart today?"), 25, UI.C_WARM))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		mood_box.add_child(row)
-		for md in [["happy", "Happy"], ["calm", "Calm"], ["heavy", "Heavy"]]:
-			var key: String = md[0]
-			var b: Button = main.pill(main.t(str(md[1])), 24, false)
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.custom_minimum_size = Vector2(0, 70)
-			row.add_child(b)
-			b.pressed.connect(_mood.bind(key))
-		ui_nodes.append(mood_box)
-
+	UI.place(list, 0.0, 0.43, 1.0, 1.0, 40.0, 0.0, -40.0, -156.0)
+	list.add_theme_constant_override("separation", 16)
 	var cards: Array = [
 		["Keep It Alive", "Help {fire} grow from a spark to a sun.", "flame", Color(0.55, 0.82, 1.0), "keep"],
 		["My Light", "Play  ·  Breathe  ·  Talk with {fire}", "touch", Color(0.55, 0.92, 0.88), "mylight"],
-		["Quiet Together", "No goals. {fire} stays with you.", "moon", Color(0.78, 0.72, 1.0), "quiet"],
+		["Quiet Together", "No goals. {fire} stays with you.", "star", Color(0.78, 0.72, 1.0), "quiet"],
 	]
 	var i: int = 0
 	for cd in cards:
@@ -77,40 +60,41 @@ func setup(m) -> void:
 		)
 		c.modulate.a = 0.0
 		var tw := create_tween()
-		tw.tween_interval(0.12 + 0.1 * float(i))
+		tw.tween_interval(0.12 + 0.08 * float(i))
 		tw.tween_property(c, "modulate:a", 1.0, 0.45)
 		i += 1
 
-	var gear: Button = main.icon_button("gear", 84.0)
-	add_child(gear)
-	UI.place(gear, 0.0, 1.0, 0.0, 1.0, 36.0, -128.0, 120.0, -44.0)
+	# Secondary controls: Sleep | Settings | Heart (same size and style, never louder than the Light)
+	var bar := HBoxContainer.new()
+	add_child(bar)
+	UI.place(bar, 0.0, 1.0, 0.0, 1.0, 32.0, -124.0, 32.0 + 76.0 * 3.0 + 20.0 * 2.0, -48.0)
+	bar.add_theme_constant_override("separation", 20)
+	var sleep_b: Button = main.icon_button("moon", 76.0)
+	bar.add_child(sleep_b)
+	sleep_b.pressed.connect(func() -> void: main.go("sleep"))
+	var gear: Button = main.icon_button("gear", 76.0)
+	bar.add_child(gear)
 	gear.pressed.connect(func() -> void: main.go("settings"))
-	ui_nodes.append(gear)
+	var heart: Button = UI.icon_button("heart", 76.0, Color(1.0, 0.70, 0.78))
+	heart.pressed.connect(main.tap_feedback)
+	bar.add_child(heart)
+	heart.pressed.connect(func() -> void: HeartUI.show_history(main))
+	ui_nodes.append(bar)
+
 	var best: int = int(main.profile.get("best", 0))
 	if best > 0:
-		var bl: Label = UI.label("%s  %d" % [main.t("Best"), best], 23, UI.C_FAINT, HORIZONTAL_ALIGNMENT_RIGHT)
+		var bl: Label = UI.label("%s  %d" % [main.t("Best"), best], 22, UI.C_FAINT, HORIZONTAL_ALIGNMENT_RIGHT)
 		add_child(bl)
-		UI.place(bl, 0.5, 1.0, 1.0, 1.0, 0.0, -110.0, -44.0, -62.0)
-	if main.is_web:
-		var fs: Label = UI.label(main.t("Double-tap for full screen"), 19, Color(0.64, 0.71, 0.82, 0.35))
-		add_child(fs)
-		UI.place(fs, 0.25, 1.0, 0.75, 1.0, 0.0, -50.0, 0.0, -14.0)
+		UI.place(bl, 0.55, 1.0, 1.0, 1.0, 0.0, -108.0, -40.0, -64.0)
+
+	HeartUI.migrate(main)
+	if not HeartUI.answered_today(main):
+		get_tree().create_timer(1.3).timeout.connect(_ask_heart)
 
 
-func _mood(key: String) -> void:
-	main.profile["mood_day"] = main.today()
-	main.save_profile()
-	main.journal_add("mood_" + key, 1.0)
-	var pool: Dictionary = Words.MOOD_REPLY[key]
-	sub_label.text = main.line(pool)
-	main.light.set_expr("love" if key == "heavy" else "happy", 2.5)
-	main.light.pulse(0.5)
-	main.audio.fx("chimes", -8.0)
-	main.haptic_named("happy")
-	if mood_box != null:
-		var tw := create_tween()
-		tw.tween_property(mood_box, "modulate:a", 0.0, 0.4)
-		tw.tween_callback(mood_box.queue_free)
+func _ask_heart() -> void:
+	if is_inside_tree() and main.page == self and not main.dialog_open():
+		HeartUI.maybe_ask(main)
 
 
 func _input(event: InputEvent) -> void:
@@ -126,7 +110,7 @@ func _poke(pos: Vector2) -> void:
 	if pos.distance_to(main.light.position) < main.light.hit_radius():
 		main.light.set_expr("giggle", 1.0)
 		main.light.pulse(0.5)
-		main.audio.note(randi_range(3, 7), -8.0)
+		main.audio.fx("giggle", -6.0)
 		main.haptic_named("giggle")
 
 
@@ -136,6 +120,11 @@ func on_back() -> bool:
 
 func autotest() -> void:
 	_poke(main.light.position)
-	if mood_box != null:
-		_mood("calm")
-	await main.wait(0.4)
+	await main.wait(1.6)
+	main.close_dialog()
+	HeartUI.record(main, "Hopeful")
+	if not HeartUI.answered_today(main):
+		push_error("AUTOTEST heart: answer not saved")
+	HeartUI.show_history(main)
+	await main.wait(0.3)
+	main.close_dialog()

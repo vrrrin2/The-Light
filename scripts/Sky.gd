@@ -37,25 +37,20 @@ void fragment() {
 	float tm = TIME;
 	vec3 col = mix(top_color.rgb, bottom_color.rgb, smoothstep(0.0, 1.0, uv.y));
 	vec2 p = vec2(uv.x * aspect, uv.y);
-
 	float m1 = vnoise(p * 3.0 + vec2(tm * 0.012, tm * 0.008));
 	float m2 = vnoise(p * 6.5 - vec2(tm * 0.016, -tm * 0.010));
 	col += glow_color.rgb * (m1 * 0.65 + m2 * 0.35) * (0.02 + 0.04 * progress + 0.03 * calm) * intensity;
-
 	vec2 lp = vec2(light_uv.x * aspect, light_uv.y);
 	float dl = distance(p, lp);
 	col += glow_color.rgb * exp(-dl * dl * 10.0) * (0.06 + 0.04 * calm) * intensity;
-
 	float band_y = 0.22 + 0.04 * sin(uv.x * 5.0 + tm * 0.06) + 0.02 * sin(uv.x * 11.0 - tm * 0.04);
 	float bd = (uv.y - band_y) * 9.0;
 	float aur = exp(-bd * bd) * smoothstep(0.35, 0.75, progress) * (0.5 + 0.5 * vnoise(vec2(uv.x * 8.0 + tm * 0.04, tm * 0.03)));
 	col += mix(glow_color.rgb, accent_color.rgb, uv.x) * aur * 0.16 * intensity;
-
 	float hy = uv.y - (0.02 - 0.10 * hope);
 	float dawn = exp(-max(hy, 0.0) * (9.0 - 4.0 * hope)) * hope;
 	vec3 dawn_col = mix(vec3(0.55, 0.75, 1.0), vec3(1.0, 0.78, 0.55), smoothstep(0.2, 1.0, hope));
 	col += dawn_col * dawn * 0.32 * intensity;
-
 	vec2 grid = p * 70.0;
 	vec2 cell = floor(grid);
 	vec2 fr = fract(grid) - vec2(0.5);
@@ -65,7 +60,6 @@ void fragment() {
 	vec2 off = vec2(hash21(cell + vec2(7.1, 7.1)), hash21(cell + vec2(3.7, 3.7))) - vec2(0.5);
 	float sv = star * (1.0 - smoothstep(0.0, 0.12, length(fr - off * 0.6))) * tw;
 	col += vec3(0.80, 0.90, 1.0) * sv * (0.25 + 0.3 * smoothstep(0.0, 0.4, progress)) * (1.0 - uv.y * 0.6) * intensity;
-
 	vec2 vc = uv - vec2(0.5);
 	col *= 1.0 - dot(vc, vc) * 0.55;
 	COLOR = vec4(col, 1.0);

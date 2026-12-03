@@ -1,0 +1,2 @@
+Optional story narration files (ogg/mp3/wav):
+velveteen_rabbit, peter_rabbit, wind_in_the_willows, rupkothar_golpo

@@ -1,6 +1,6 @@
 extends Control
-## Quiet Together: no goals. Your fire stays beside you while a dawn of hope slowly rises.
-## Light a lantern for a wish or worry, add a gratitude star, or set a sleep timer.
+## Quiet Together: no goals. Your Light stays beside you while a dawn of hope slowly rises.
+## Light a lantern for a wish or worry, add a gratitude star, or go to Sleep.
 
 const UI = preload("res://scripts/UI.gd")
 const Words = preload("res://scripts/Words.gd")
@@ -23,8 +23,6 @@ var rest: Vector2 = Vector2.ZERO
 var motes: CPUParticles2D
 var sky_fx: Node2D
 var lanterns: Array = []
-var sleep_left: float = -1.0
-var sleep_total: float = 0.0
 var _beside_t: float = 0.0
 var _t: float = 0.0
 
@@ -47,11 +45,9 @@ func setup(m) -> void:
 	main.sky_calm_target = 1.0
 	main.sky_intensity = 0.9
 	main.sky_hope_target = 0.25
-
 	sky_fx = Node2D.new()
 	add_child(sky_fx)
 	sky_fx.draw.connect(_draw_sky)
-
 	motes = CPUParticles2D.new()
 	motes.amount = 24
 	motes.lifetime = 14.0
@@ -70,14 +66,12 @@ func setup(m) -> void:
 	motes.scale_amount_max = 0.5
 	motes.color = Color(0.7, 0.85, 1.0, 0.3)
 	add_child(motes)
-
 	back_btn = main.back_button(self)
 	ui_nodes.append(back_btn)
-	msg = UI.label("", 30, Color(0.88, 0.94, 1.0))
+	msg = UI.label("", 29, Color(0.88, 0.94, 1.0))
 	add_child(msg)
 	UI.place(msg, 0.0, 0.80, 1.0, 0.80, 50.0, -70.0, -50.0, 40.0)
 	msg.modulate.a = 0.0
-
 	tools = HBoxContainer.new()
 	add_child(tools)
 	UI.place(tools, 0.0, 1.0, 1.0, 1.0, 40.0, -124.0, -40.0, -40.0)
@@ -91,7 +85,7 @@ func setup(m) -> void:
 	tools.add_child(b3)
 	b1.pressed.connect(_lantern_prompt)
 	b2.pressed.connect(_star_prompt)
-	b3.pressed.connect(_sleep_menu)
+	b3.pressed.connect(func() -> void: main.go("sleep"))
 	ui_nodes.append(tools)
 
 
@@ -103,7 +97,6 @@ func _say(text: String) -> void:
 	tw.tween_property(msg, "modulate:a", 0.0, 2.5)
 
 
-# ------------------------------------------------------------------ lantern, stars, sleep
 func _lantern_prompt() -> void:
 	main.prompt(main.t("Light a lantern"), main.t("Write a wish or a worry. Then let it go."), main.t("My wish..."), main.t("Let it go"), _release_lantern, 80)
 
@@ -139,33 +132,6 @@ func _add_star(text: String) -> void:
 	main.toast_msg("%s  ·  %d %s" % [main.t("A new star is shining"), stars.size(), main.t("stars")])
 
 
-func _sleep_menu() -> void:
-	var box: VBoxContainer = main._dialog_shell(main.t("Sleep timer"), main.t("Sound and light will slowly fade, and {fire} will fall asleep with you."))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	box.add_child(row)
-	for mins in [10, 20, 30]:
-		var mm: int = mins
-		var b: Button = main.pill("%d %s" % [mm, main.t("min")], 26, false)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(b)
-		b.pressed.connect(func() -> void:
-			main.close_dialog()
-			sleep_total = float(mm) * 60.0
-			sleep_left = sleep_total
-			main.toast_msg(main.t("Sleep timer on. Goodnight."))
-		)
-	var off: Button = main.pill(main.t("Off"), 26, false)
-	box.add_child(off)
-	off.pressed.connect(func() -> void:
-		main.close_dialog()
-		sleep_left = -1.0
-		main.audio.muted_all = 0.0
-		main.light.target_brightness = 1.0
-		main.sky_intensity = 0.9
-	)
-
-
 func _draw_sky() -> void:
 	var v: Vector2 = main.vs()
 	var stars: Array = main.profile.get("stars", [])
@@ -180,8 +146,7 @@ func _draw_sky() -> void:
 		var lp: Vector2 = ld["pos"]
 		var a: float = clampf(1.0 - float(ld["t"]) / 14.0, 0.0, 1.0)
 		sky_fx.draw_circle(lp, 46.0, Color(1.0, 0.75, 0.45, 0.10 * a))
-		var body := PackedVector2Array([lp + Vector2(-16, -22), lp + Vector2(16, -22), lp + Vector2(22, 18), lp + Vector2(-22, 18)])
-		sky_fx.draw_colored_polygon(body, Color(1.0, 0.72, 0.42, 0.75 * a))
+		sky_fx.draw_colored_polygon(PackedVector2Array([lp + Vector2(-16, -22), lp + Vector2(16, -22), lp + Vector2(22, 18), lp + Vector2(-22, 18)]), Color(1.0, 0.72, 0.42, 0.75 * a))
 		sky_fx.draw_circle(lp + Vector2(0, 6), 7.0, Color(1.0, 0.95, 0.75, 0.9 * a))
 
 
@@ -209,8 +174,7 @@ func _input(event: InputEvent) -> void:
 
 func _tap_star(pos: Vector2) -> bool:
 	var v: Vector2 = main.vs()
-	var stars: Array = main.profile.get("stars", [])
-	for s in stars:
+	for s in main.profile.get("stars", []):
 		var sd: Dictionary = s
 		var p := Vector2(float(sd.get("x", 0.5)) * v.x, float(sd.get("y", 0.3)) * v.y)
 		if p.distance_to(pos) < 36.0:
@@ -311,18 +275,8 @@ func _process(delta: float) -> void:
 			lanterns.remove_at(k)
 		k -= 1
 	sky_fx.queue_redraw()
-	if sleep_left > 0.0:
-		sleep_left -= delta
-		var f: float = clampf(1.0 - sleep_left / maxf(1.0, sleep_total), 0.0, 1.0)
-		main.audio.muted_all = f
-		lt.target_brightness = lerpf(1.0, 0.35, f)
-		main.sky_intensity = lerpf(0.9, 0.35, f)
-		if f > 0.7:
-			lt.set_base("sleepy")
-		if sleep_left <= 0.0:
-			sleep_left = 0.0
 	chime_t -= delta
-	if chime_t <= 0.0 and sleep_left < 0.0:
+	if chime_t <= 0.0:
 		chime_t = randf_range(20.0, 36.0)
 		if randf() < 0.5:
 			main.audio.fx("chimes", -14.0)
@@ -348,7 +302,6 @@ func on_exit() -> void:
 	main.sky_calm_target = 0.0
 	main.sky_intensity = 1.0
 	main.sky_hope_target = 0.0
-	main.audio.muted_all = 0.0
 	main.profile["quiet_min"] = float(main.profile.get("quiet_min", 0.0)) + elapsed / 60.0
 	main.journal_add("q", elapsed / 60.0)
 	if elapsed >= 60.0:

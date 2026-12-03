@@ -1,0 +1,4 @@
+Optional. The six Natural Sounds already play from built-in loops.
+To replace one with your own recording, add a file with EXACTLY this name:
+  soft_rain_thunder.mp3, meditation.mp3, ocean_waves.mp3,
+  rainforest.mp3, distant_thunder.mp3, night_crickets.mp3

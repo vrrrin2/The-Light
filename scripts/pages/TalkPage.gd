@@ -1,5 +1,5 @@
 extends Control
-## Talk: a fire that listens. No internet needed. It reflects what you share, asks you to tell more,
+## Talk: a Light that listens. No internet needed. It reflects what you share, asks you to tell more,
 ## and gently offers calm. Two quick moods: Feeling happy / Feeling low.
 
 const UI = preload("res://scripts/UI.gd")
@@ -34,34 +34,29 @@ func setup(m) -> void:
 	main.audio.pad_db = -12.0
 	ui_nodes.append(main.back_button(self))
 	main.title_label(self, main.t("Talk with {fire}"))
-
 	var chips := HBoxContainer.new()
 	add_child(chips)
 	UI.place(chips, 0.0, 0.0, 1.0, 0.0, 24.0, 310.0, -24.0, 390.0)
 	chips.add_theme_constant_override("separation", 12)
 	for cd in [["happy", "Feeling happy"], ["low", "Feeling low"]]:
 		var kind: String = cd[0]
-		var b: Button = main.pill(main.t(str(cd[1])), 25, false)
+		var b: Button = main.pill(main.t(str(cd[1])), 24, false)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 74)
 		chips.add_child(b)
 		b.pressed.connect(_on_chip.bind(kind, b.text))
 	ui_nodes.append(chips)
-
-	scroll = ScrollContainer.new()
+	scroll = UI.scroll_area()
 	add_child(scroll)
 	UI.place(scroll, 0.0, 0.0, 1.0, 1.0, 22.0, 404.0, -22.0, -186.0)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list = VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 14)
 	scroll.add_child(list)
-
-	listen_label = UI.label(main.t("{fire} is listening..."), 22, UI.C_ACCENT)
+	listen_label = UI.label(main.t("{fire} is listening..."), 21, UI.C_ACCENT)
 	add_child(listen_label)
 	UI.place(listen_label, 0.0, 1.0, 1.0, 1.0, 30.0, -178.0, -30.0, -138.0)
 	listen_label.modulate.a = 0.0
-
 	bar = HBoxContainer.new()
 	add_child(bar)
 	UI.place(bar, 0.0, 1.0, 1.0, 1.0, 22.0, -130.0, -22.0, -36.0)
@@ -69,7 +64,7 @@ func setup(m) -> void:
 	input = UI.line_edit(main.t("Tell {fire} anything..."), 500)
 	input.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	input.add_theme_font_size_override("font_size", 27)
+	input.add_theme_font_size_override("font_size", 26)
 	bar.add_child(input)
 	var send_b: Button = main.icon_button("send", 94.0)
 	bar.add_child(send_b)
@@ -77,8 +72,7 @@ func setup(m) -> void:
 	input.text_submitted.connect(func(_t: String) -> void: _on_send())
 	input.text_changed.connect(_on_typing)
 	ui_nodes.append(bar)
-
-	_say([main.line(Words.TALK["hello"])], 0.7)
+	_say([_pick("hello")], 0.7)
 
 
 func on_back() -> bool:
@@ -88,15 +82,13 @@ func on_back() -> bool:
 	return false
 
 
-# ------------------------------------------------------------------ the listening conversation
 func _on_typing(_t: String) -> void:
 	_listen_t = 1.6
 	main.light.look(Vector2(main.vs().x * 0.5, main.vs().y), 1.6)
 
 
 func _pick(key: String) -> String:
-	var pool: Dictionary = Words.TALK[key]
-	return _pick_pool(key, pool)
+	return _pick_pool(key, Words.TALK[key])
 
 
 func _pick_pool(key: String, pool: Dictionary) -> String:
@@ -197,7 +189,6 @@ func _topic(low: String) -> String:
 	return ""
 
 
-## Fire replies one bubble at a time, like someone thinking before speaking.
 func _say(parts: Array, first_delay: float) -> void:
 	busy = true
 	var first: bool = true
@@ -215,7 +206,7 @@ func _say(parts: Array, first_delay: float) -> void:
 		_bubble(txt, false)
 		main.light.pulse(0.35)
 		main.light.set_expr("love" if mood == "low" else "happy", 1.0)
-		main.audio.note(randi_range(3, 6), -12.0)
+		main.audio.fx("coo", -12.0)
 		main.haptic(25, 0.35)
 	busy = false
 
@@ -225,11 +216,11 @@ func _offer_actions() -> void:
 	action_row = HBoxContainer.new()
 	action_row.add_theme_constant_override("separation", 12)
 	list.add_child(action_row)
-	var a: Button = main.pill(main.t("Breathe together"), 24, true)
+	var a: Button = main.pill(main.t("Breathe together"), 23, true)
 	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_row.add_child(a)
 	a.pressed.connect(func() -> void: main.go("breathe"))
-	var b: Button = main.pill(main.t("Keep talking"), 24, false)
+	var b: Button = main.pill(main.t("Keep talking"), 23, false)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_row.add_child(b)
 	b.pressed.connect(func() -> void:
@@ -269,6 +260,7 @@ func _bubble(text: String, mine: bool) -> void:
 func _make_row(text: String, mine: bool) -> Control:
 	var row := HBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	list.add_child(row)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -279,12 +271,12 @@ func _make_row(text: String, mine: bool) -> Control:
 		panel.add_theme_stylebox_override("panel", UI.box(Color(0.55, 0.85, 1.0, 0.14), Color(0.55, 0.85, 1.0, 0.30), 28, 1, 24, 14))
 	else:
 		panel.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.10), 28, 1, 24, 14))
-	var lab: Label = UI.label(text, 26, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	var lab: Label = UI.label(text, 25, UI.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
 	var f: Font = main.get_theme_default_font()
 	var max_w: float = maxf(240.0, main.vs().x - 44.0 - 110.0 - 48.0)
 	var w: float = max_w
 	if f != null:
-		w = minf(max_w, f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 10.0)
+		w = minf(max_w, f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x + 10.0)
 	lab.custom_minimum_size = Vector2(maxf(40.0, w), 0)
 	panel.add_child(lab)
 	if mine:
@@ -317,10 +309,9 @@ func _process(delta: float) -> void:
 	listen_label.offset_bottom = -138.0 - _kb_offset
 	scroll.offset_bottom = -186.0 - _kb_offset
 	_listen_t = maxf(0.0, _listen_t - delta)
-	var la: float = 1.0 if _listen_t > 0.0 else 0.0
-	listen_label.modulate.a = move_toward(listen_label.modulate.a, la, delta * 3.0)
+	listen_label.modulate.a = move_toward(listen_label.modulate.a, 1.0 if _listen_t > 0.0 else 0.0, delta * 3.0)
 	if _listen_t > 0.0:
-		main.light.set_expr("calm", 0.3)
+		main.light.set_expr("curious", 0.3)
 
 
 func autotest() -> void:
@@ -328,7 +319,7 @@ func autotest() -> void:
 	_on_chip("low", "Feeling low")
 	while busy:
 		await main.wait(0.2)
-	for msg in ["my work is so stressful", "hi", "I feel alone", "thank you", "মন খারাপ", "ok"]:
+	for msg in ["my work is so stressful", "I feel alone", "thank you"]:
 		input.text = msg
 		_on_send()
 		while busy:

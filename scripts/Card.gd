@@ -4,12 +4,14 @@ extends PanelContainer
 signal pressed
 
 const IconScript = preload("res://scripts/Icon.gd")
+const TouchScroll = preload("res://scripts/TouchScroll.gd")
 
 var accent: Color = Color(0.55, 0.85, 1.0)
 var _sb_normal: StyleBoxFlat
 var _sb_down: StyleBoxFlat
 var _down: bool = false
-var _down_pos: Vector2 = Vector2.ZERO
+var _down_global: Vector2 = Vector2.ZERO
+var _down_ms: int = 0
 
 
 func _init() -> void:
@@ -27,7 +29,7 @@ func _box(bg: Color, bd: Color, ph: int, pv: int) -> StyleBoxFlat:
 	s.bg_color = bg
 	s.border_color = bd
 	s.set_border_width_all(1)
-	s.set_corner_radius_all(36)
+	s.set_corner_radius_all(34)
 	s.content_margin_left = ph
 	s.content_margin_right = ph
 	s.content_margin_top = pv
@@ -58,24 +60,24 @@ func _ic(n: String, s: float, c: Color) -> Control:
 
 func build_row(title: String, sub: String, icon_name: String, acc: Color) -> void:
 	accent = acc
-	_styles(28, 24)
-	custom_minimum_size = Vector2(0, 140)
+	_styles(26, 18)
+	custom_minimum_size = Vector2(0, 118)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 24)
+	row.add_theme_constant_override("separation", 22)
 	add_child(row)
-	var ic: Control = _ic(icon_name, 76, acc)
+	var ic: Control = _ic(icon_name, 68, acc)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(ic)
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 4)
+	col.add_theme_constant_override("separation", 2)
 	row.add_child(col)
-	col.add_child(_lab(title, 32, Color(0.91, 0.95, 1.0), HORIZONTAL_ALIGNMENT_LEFT))
-	col.add_child(_lab(sub, 22, Color(0.64, 0.71, 0.82), HORIZONTAL_ALIGNMENT_LEFT))
-	var chev: Control = _ic("chev", 30, Color(1, 1, 1, 0.35))
+	col.add_child(_lab(title, 30, Color(0.91, 0.95, 1.0), HORIZONTAL_ALIGNMENT_LEFT))
+	col.add_child(_lab(sub, 21, Color(0.64, 0.71, 0.82), HORIZONTAL_ALIGNMENT_LEFT))
+	var chev: Control = _ic("chev", 28, Color(1, 1, 1, 0.35))
 	chev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(chev)
 
@@ -95,6 +97,11 @@ func build_tile(title: String, icon_name: String, acc: Color) -> void:
 	col.add_child(_lab(title, 27, Color(0.91, 0.95, 1.0), HORIZONTAL_ALIGNMENT_CENTER))
 
 
+func cancel_press() -> void:
+	_down = false
+	add_theme_stylebox_override("panel", _sb_normal)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
@@ -102,15 +109,16 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		if mb.pressed:
 			_down = true
-			_down_pos = mb.position
+			_down_global = mb.global_position
+			_down_ms = Time.get_ticks_msec()
 			add_theme_stylebox_override("panel", _sb_down)
 		else:
 			add_theme_stylebox_override("panel", _sb_normal)
-			if _down and Rect2(Vector2.ZERO, size).has_point(mb.position) and mb.position.distance_to(_down_pos) < 40.0:
+			var scrolled: bool = TouchScroll.last_scroll_ms > _down_ms
+			if _down and not scrolled and Rect2(Vector2.ZERO, size).has_point(mb.position) and mb.global_position.distance_to(_down_global) < 30.0:
 				pressed.emit()
 			_down = false
 	elif event is InputEventMouseMotion and _down:
 		var mm: InputEventMouseMotion = event
-		if mm.position.distance_to(_down_pos) > 40.0:
-			_down = false
-			add_theme_stylebox_override("panel", _sb_normal)
+		if mm.global_position.distance_to(_down_global) > 30.0:
+			cancel_press()

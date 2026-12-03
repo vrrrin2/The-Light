@@ -11,15 +11,14 @@ func setup(m) -> void:
 	main = m
 	var v: Vector2 = main.vs()
 	main.light.go_to(Vector2(v.x * 0.5, v.y * 0.30))
-	main.light.size_mul = 1.2
+	main.light.size_mul = 1.25
 	main.light.wander = true
 	main.light.wander_radius = 30.0
 	ui_nodes.append(main.back_button(self))
 	main.title_label(self, main.t("My Light"))
-
 	var a: float = main.aff_norm()
 	var mood: String = "{fire} is curious about you."
-	main.light.set_base("calm")
+	main.light.set_base("curious")
 	if a > 0.75:
 		mood = "{fire} glows warmer when you are near."
 		main.light.set_base("love")
@@ -28,10 +27,10 @@ func setup(m) -> void:
 		main.light.set_base("happy")
 	elif a > 0.1:
 		mood = "{fire} is getting to know you."
-	var ml: Label = UI.label(main.t(mood), 25, UI.C_MUTED)
+		main.light.set_base("calm")
+	var ml: Label = UI.label(main.t(mood), 24, UI.C_MUTED)
 	add_child(ml)
-	UI.place(ml, 0.0, 0.5, 1.0, 0.5, 40.0, -40.0, -40.0, 30.0)
-
+	UI.place(ml, 0.0, 0.5, 1.0, 0.5, 40.0, -36.0, -40.0, 30.0)
 	var row := HBoxContainer.new()
 	add_child(row)
 	UI.place(row, 0.0, 0.58, 1.0, 0.58, 32.0, 0.0, -32.0, 260.0)
@@ -57,8 +56,7 @@ func setup(m) -> void:
 		tw.tween_interval(0.1 + 0.1 * float(i))
 		tw.tween_property(c, "modulate:a", 1.0, 0.45)
 		i += 1
-
-	var hint: Label = UI.label(main.t("Feeling shaky? Shake your phone gently."), 22, UI.C_FAINT)
+	var hint: Label = UI.label(main.t("Feeling shaky? Shake your phone gently."), 21, UI.C_FAINT)
 	add_child(hint)
 	UI.place(hint, 0.0, 1.0, 1.0, 1.0, 40.0, -130.0, -40.0, -60.0)
 
@@ -71,7 +69,7 @@ func _input(event: InputEvent) -> void:
 		if e.pressed and not main.over_ui(e.position, ui_nodes) and e.position.distance_to(main.light.position) < main.light.hit_radius():
 			main.light.set_expr("giggle", 1.0)
 			main.light.pulse(0.5)
-			main.audio.note(randi_range(3, 7), -8.0)
+			main.audio.fx("giggle", -6.0)
 			main.haptic_named("giggle")
 
 

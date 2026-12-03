@@ -1,5 +1,5 @@
 extends Control
-## Breathe: guided breathing. The fire grows as you breathe in and softens as you breathe out.
+## Breathe: guided breathing. The Light grows as you breathe in and softens as you breathe out.
 ## You can FEEL it: vibration builds while breathing in, one firm tap on hold, fades while breathing out.
 
 const UI = preload("res://scripts/UI.gd")
@@ -48,70 +48,67 @@ func setup(m) -> void:
 	fx = Node2D.new()
 	add_child(fx)
 	fx.draw.connect(_draw_fx)
-
 	menu_box = VBoxContainer.new()
 	add_child(menu_box)
 	UI.place(menu_box, 0.0, 0.34, 1.0, 1.0, 50.0, 0.0, -50.0, -30.0)
 	menu_box.add_theme_constant_override("separation", 14)
-	menu_box.add_child(UI.label(main.t("Choose a rhythm"), 25, UI.C_MUTED))
+	menu_box.add_child(UI.label(main.t("Choose a rhythm"), 24, UI.C_MUTED))
 	for i in range(PATTERNS.size()):
 		var pd: Dictionary = PATTERNS[i]
-		var b: Button = main.pill("%s   ·   %s" % [main.t(str(pd["name"])), main.t(str(pd["desc"]))], 24, i == sel)
-		b.custom_minimum_size = Vector2(0, 78)
+		var b: Button = main.pill("%s   ·   %s" % [main.t(str(pd["name"])), main.t(str(pd["desc"]))], 23, i == sel)
+		b.custom_minimum_size = Vector2(0, 76)
 		menu_box.add_child(b)
 		b.pressed.connect(_pick_pattern.bind(i))
 		pattern_btns.append(b)
-	menu_box.add_child(UI.label(main.t("For how long?"), 25, UI.C_MUTED))
+	menu_box.add_child(UI.label(main.t("For how long?"), 24, UI.C_MUTED))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	menu_box.add_child(row)
 	for i in range(MINUTES.size()):
-		var mb: Button = main.pill("%d %s" % [int(MINUTES[i]), main.t("min")], 25, i == min_sel)
+		var mb: Button = main.pill("%d %s" % [int(MINUTES[i]), main.t("min")], 24, i == min_sel)
 		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mb.custom_minimum_size = Vector2(0, 74)
+		mb.custom_minimum_size = Vector2(0, 72)
 		row.add_child(mb)
 		mb.pressed.connect(_pick_minutes.bind(i))
 		min_btns.append(mb)
-	var start_b: Button = main.pill(main.t("Begin"), 30, true)
-	start_b.custom_minimum_size = Vector2(0, 90)
+	var start_b: Button = main.pill(main.t("Begin"), 29, true)
+	start_b.custom_minimum_size = Vector2(0, 88)
 	menu_box.add_child(start_b)
 	start_b.pressed.connect(_begin)
-	menu_box.add_child(UI.label(main.t("You will feel the rhythm through gentle vibration."), 21, UI.C_FAINT))
-
+	menu_box.add_child(UI.label(main.t("You will feel the rhythm through gentle vibration."), 20, UI.C_FAINT))
 	run_box = Control.new()
 	run_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(run_box)
 	run_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	phase_label = UI.label("", 44, UI.C_TEXT)
+	phase_label = UI.label("", 42, UI.C_TEXT)
 	run_box.add_child(phase_label)
 	UI.place(phase_label, 0.0, 0.76, 1.0, 0.76, 40.0, -44.0, -40.0, 40.0)
-	count_label = UI.label("", 30, UI.C_MUTED)
+	count_label = UI.label("", 29, UI.C_MUTED)
 	run_box.add_child(count_label)
 	UI.place(count_label, 0.0, 0.76, 1.0, 0.76, 40.0, 44.0, -40.0, 90.0)
-	remain_label = UI.label("", 21, UI.C_FAINT)
+	remain_label = UI.label("", 20, UI.C_FAINT)
 	run_box.add_child(remain_label)
 	UI.place(remain_label, 0.0, 1.0, 1.0, 1.0, 40.0, -100.0, -40.0, -56.0)
 	run_box.visible = false
-
 	done_box = VBoxContainer.new()
 	add_child(done_box)
 	UI.place(done_box, 0.0, 0.56, 1.0, 0.56, 64.0, 0.0, -64.0, 0.0)
 	done_box.add_theme_constant_override("separation", 16)
-	done_title = UI.label("", 38, UI.C_TEXT)
+	done_title = UI.label("", 36, UI.C_TEXT)
 	done_box.add_child(done_title)
-	done_sub = UI.label("", 25, UI.C_MUTED)
+	done_sub = UI.label("", 24, UI.C_MUTED)
 	done_box.add_child(done_sub)
-	var again: Button = main.pill(main.t("Again"), 28, true)
+	var again: Button = main.pill(main.t("Again"), 27, true)
 	done_box.add_child(again)
 	again.pressed.connect(_begin)
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 14)
 	done_box.add_child(row2)
-	var card_b: Button = main.pill(main.t("Save card"), 26, false)
+	var card_b: Button = main.pill(main.t("Save card"), 25, false)
 	card_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row2.add_child(card_b)
 	card_b.pressed.connect(func() -> void: main.save_card(card_line))
-	var back_b: Button = main.pill(main.t("Done"), 26, false)
+	var back_b: Button = main.pill(main.t("Done"), 25, false)
 	back_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row2.add_child(back_b)
 	back_b.pressed.connect(_to_menu)
@@ -244,7 +241,7 @@ func _finish() -> void:
 	main.light.go_to(Vector2(v.x * 0.5, v.y * 0.32))
 	main.light.size_mul = 1.0
 	main.light.breathe_speed = 0.6
-	main.light.set_expr("happy", 2.0)
+	main.light.set_expr("encouraged", 2.0)
 	main.light.burst(14)
 	main.audio.fx("chimes", -6.0)
 	main.haptic_named("happy")

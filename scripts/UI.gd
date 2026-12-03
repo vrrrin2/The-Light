@@ -3,6 +3,7 @@ extends RefCounted
 
 const IconScript = preload("res://scripts/Icon.gd")
 const CardScript = preload("res://scripts/Card.gd")
+const ScrollScript = preload("res://scripts/TouchScroll.gd")
 
 const C_TEXT := Color(0.91, 0.95, 1.0)
 const C_MUTED := Color(0.64, 0.71, 0.82)
@@ -84,6 +85,7 @@ static func icon_button(icon_name: String, btn_size: float = 88.0, color: Color 
 	b.add_theme_stylebox_override("normal", box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.10), int(btn_size * 0.5), 1, 0, 0))
 	b.add_theme_stylebox_override("hover", box(Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.14), int(btn_size * 0.5), 1, 0, 0))
 	b.add_theme_stylebox_override("pressed", box(Color(1, 1, 1, 0.14), Color(1, 1, 1, 0.25), int(btn_size * 0.5), 1, 0, 0))
+	b.add_theme_stylebox_override("disabled", box(Color(1, 1, 1, 0.02), Color(1, 1, 1, 0.05), int(btn_size * 0.5), 1, 0, 0))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var ic: Control = icon(icon_name, btn_size * 0.5, color)
 	b.add_child(ic)
@@ -108,6 +110,17 @@ static func tile(title: String, icon_name: String, accent: Color) -> Control:
 	return c
 
 
+## A vertical scroll area that scrolls reliably with a finger on Android and mobile web.
+static func scroll_area() -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	var helper: Node = ScrollScript.new()
+	sc.add_child(helper)
+	helper.call("attach", sc)
+	return sc
+
+
 static func line_edit(placeholder: String, max_len: int) -> LineEdit:
 	var e := LineEdit.new()
 	e.placeholder_text = placeholder
@@ -122,6 +135,40 @@ static func line_edit(placeholder: String, max_len: int) -> LineEdit:
 	e.add_theme_stylebox_override("focus", box(Color(1, 1, 1, 0.07), Color(0.55, 0.85, 1.0, 0.55), 30, 1, 26, 12))
 	e.add_theme_stylebox_override("read_only", box(Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.06), 30, 1, 26, 12))
 	return e
+
+
+static func slider(min_v: float, max_v: float, step_v: float, value: float) -> HSlider:
+	var s := HSlider.new()
+	s.min_value = min_v
+	s.max_value = max_v
+	s.step = step_v
+	s.value = value
+	s.focus_mode = Control.FOCUS_NONE
+	s.custom_minimum_size = Vector2(0, 64)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(1, 1, 1, 0.10)
+	track.set_corner_radius_all(6)
+	track.content_margin_top = 5
+	track.content_margin_bottom = 5
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.55, 0.85, 1.0, 0.55)
+	fill.set_corner_radius_all(6)
+	fill.content_margin_top = 5
+	fill.content_margin_bottom = 5
+	s.add_theme_stylebox_override("slider", track)
+	s.add_theme_stylebox_override("grabber_area", fill)
+	s.add_theme_stylebox_override("grabber_area_highlight", fill)
+	var img := Image.create(40, 40, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	for y in range(40):
+		for x in range(40):
+			var d: float = Vector2(x - 19.5, y - 19.5).length()
+			if d < 17.0:
+				img.set_pixel(x, y, Color(0.9, 0.97, 1.0, clampf(17.0 - d, 0.0, 1.0)))
+	var tex := ImageTexture.create_from_image(img)
+	s.add_theme_icon_override("grabber", tex)
+	s.add_theme_icon_override("grabber_highlight", tex)
+	return s
 
 
 static func place(c: Control, al: float, at: float, ar: float, ab: float, ol: float = 0.0, ot: float = 0.0, orr: float = 0.0, ob: float = 0.0) -> void:

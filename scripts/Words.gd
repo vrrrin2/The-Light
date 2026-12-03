@@ -1,6 +1,6 @@
 extends RefCounted
-## Everything the fire says, in English (en), Bangla (bn) and Banglish (bl).
-## {fire} = the fire's name, {name} = the player's name.
+## Everything the Light says, in English (en), Bangla (bn) and Banglish (bl).
+## {fire} = the Light's name, {name} = the player's name.
 
 const SHAKE := {
 	"en": [
@@ -14,61 +14,49 @@ const SHAKE := {
 		"Slow down. One breath. One step. That's enough for now.",
 		"Storms pass. You remain. Stand tall, {name}.",
 		"It's okay to tremble. Brave hearts tremble too - and keep going.",
+		"Roots grow deepest in the windiest places.",
+		"This moment is heavy, but it is only a moment.",
+		"You are steadier than you feel right now.",
+		"After every night, the sky remembers how to make morning.",
 	],
 	"bn": [
 		"জীবন আমাকেও নাড়িয়ে দেয়। কিন্তু দেখো, আমি এখনো জ্বলছি। তুমিও।",
 		"সব কিছু যখন কাঁপে, একটা ছোট্ট আলো ধরে রাখো। আমি পাশেই আছি।",
 		"টলমলে সময় চিরকাল থাকে না। তোমার শক্তি থাকে।",
 		"ঝড়ে সবচেয়ে শক্ত গাছও দোলে। নুয়ে পড়ে, তবু দাঁড়িয়ে থাকে।",
-		"একটা শ্বাস নাও। নিজের ভেতরের কেন্দ্রটা খুঁজে নাও। পায়ের নিচে মাটি এখনো আছে।",
+		"একটা শ্বাস নাও। পায়ের নিচে মাটি এখনো আছে।",
 		"প্রতিবার পড়ে গিয়ে তুমি উঠে দাঁড়িয়েছ। এবারও দাঁড়াবে।",
 		"বাতাস শিখাকে কাঁপাতে পারে, কিন্তু আলো কেড়ে নিতে পারে না।",
 		"ধীরে চলো। একটা শ্বাস। একটা পা। এখন এটুকুই যথেষ্ট।",
 		"ঝড় চলে যায়। তুমি থেকে যাও। মাথা উঁচু রাখো, {name}।",
 		"কাঁপা স্বাভাবিক। সাহসী মনও কাঁপে, তবু এগিয়ে যায়।",
+		"সবচেয়ে বাতাসের জায়গায় শিকড় সবচেয়ে গভীরে যায়।",
+		"এই মুহূর্তটা ভারী, কিন্তু এটা শুধু একটা মুহূর্ত।",
+		"তুমি যতটা ভাবছ, তার চেয়ে অনেক স্থির।",
+		"প্রতিটা রাতের পর আকাশ আবার সকাল বানাতে জানে।",
 	],
 	"bl": [
 		"Jibon amakeo nariye dey. Kintu dekho, ami ekhono jolchi. Tumio.",
 		"Shob kichu jokhon kape, ekta chotto alo dhore rakho. Ami pashei achi.",
 		"Tolmole shomoy chirokal thake na. Tomar shokti thake.",
 		"Jhore shobcheye shokto gachhao dole. Nuye pore, tobu dariye thake.",
-		"Ekta shash nao. Nijer kendro ta khuje nao. Payer niche mati ekhono ache.",
+		"Ekta shash nao. Payer niche mati ekhono ache.",
 		"Protibar pore giye tumi uthe dariyecho. Ebaro darabe.",
 		"Batash shikha ke kapate pare, kintu alo kere nite pare na.",
 		"Dhire cholo. Ekta shash. Ekta pa. Ekhon etukui jotheshto.",
 		"Jhor chole jay. Tumi theke jao. Matha uchu rakho, {name}.",
 		"Kapa shabhabik. Shahoshi mon-o kape, tobu egiye jay.",
+		"Shobcheye batasher jaygay shikor shobcheye gobhire jay.",
+		"Ei muhurto ta bhari, kintu eta shudhu ekta muhurto.",
+		"Tumi joto ta bhabcho, tar cheye onek sthir.",
+		"Protita raater por akash abar shokal banate jane.",
 	],
 }
 
 const CARD := {
-	"en": [
-		"Even a small light changes a dark room.",
-		"Breathe in hope. Breathe out worry.",
-		"You are allowed to rest and still be strong.",
-		"The sun doesn't rise all at once. Neither do we.",
-		"Love is a light that never runs out.",
-		"One calm breath is a small act of courage.",
-		"You don't have to shine. Just keep glowing.",
-	],
-	"bn": [
-		"ছোট্ট একটা আলোও অন্ধকার ঘর বদলে দেয়।",
-		"শ্বাসে আশা নাও, শ্বাসে দুশ্চিন্তা ছাড়ো।",
-		"তুমি বিশ্রাম নিতে পারো, তবুও শক্ত থাকতে পারো।",
-		"সূর্য একবারে ওঠে না। আমরাও না।",
-		"ভালোবাসা এমন এক আলো, যা কখনো ফুরায় না।",
-		"একটা শান্ত শ্বাসও ছোট্ট এক সাহস।",
-		"ঝলমল করতে হবে না। শুধু জ্বলতে থাকো।",
-	],
-	"bl": [
-		"Chotto ekta alo-o ondhokar ghor bodle dey.",
-		"Shashe asha nao, shashe dushchinta charo.",
-		"Tumi bishram nite paro, tobuo shokto thakte paro.",
-		"Shurjo ekbare uthe na. Amrao na.",
-		"Bhalobasha emon ek alo, ja kokhono furay na.",
-		"Ekta shanto shash-o chotto ek shahosh.",
-		"Jholmol korte hobe na. Shudhu jolte thako.",
-	],
+	"en": ["Even a small light changes a dark room.", "Breathe in hope. Breathe out worry.", "You are allowed to rest and still be strong.", "The sun doesn't rise all at once. Neither do we.", "Love is a light that never runs out.", "One calm breath is a small act of courage.", "You don't have to shine. Just keep glowing."],
+	"bn": ["ছোট্ট একটা আলোও অন্ধকার ঘর বদলে দেয়।", "শ্বাসে আশা নাও, শ্বাসে দুশ্চিন্তা ছাড়ো।", "তুমি বিশ্রাম নিতে পারো, তবুও শক্ত থাকতে পারো।", "সূর্য একবারে ওঠে না। আমরাও না।", "ভালোবাসা এমন এক আলো, যা কখনো ফুরায় না।", "একটা শান্ত শ্বাসও ছোট্ট এক সাহস।", "ঝলমল করতে হবে না। শুধু জ্বলতে থাকো।"],
+	"bl": ["Chotto ekta alo-o ondhokar ghor bodle dey.", "Shashe asha nao, shashe dushchinta charo.", "Tumi bishram nite paro, tobuo shokto thakte paro.", "Shurjo ekbare uthe na. Amrao na.", "Bhalobasha emon ek alo, ja kokhono furay na.", "Ekta shanto shash-o chotto ek shahosh.", "Jholmol korte hobe na. Shudhu jolte thako."],
 }
 
 const WELCOME_BACK := {
@@ -77,25 +65,39 @@ const WELCOME_BACK := {
 	"bl": ["{name}, tumi fire esho, khub bhalo lagche.", "Tomake miss korchilam, {name}.", "Tumi abar esho, {name}. Ami aro ujjol hoye uthlam.", "Fire ashar jonno dhonnobad, {name}. Aj dhire choli."],
 }
 
-const MOOD_REPLY := {
-	"happy": {
-		"en": ["Your happiness makes me dance, {name}!", "Keep this feeling close today.", "Joy looks beautiful on you."],
-		"bn": ["তোমার খুশিতে আমি নাচছি, {name}!", "আজ এই অনুভূতিটা কাছে রেখো।", "আনন্দে তোমাকে দারুণ লাগে।"],
-		"bl": ["Tomar khushite ami nachchi, {name}!", "Aj ei onubhuti ta kache rekho.", "Anonde tomake darun lage."],
-	},
-	"calm": {
-		"en": ["Calm is a quiet kind of strength.", "Let's keep this peace together.", "A calm heart sees clearly."],
-		"bn": ["শান্ত থাকাও এক ধরনের শক্তি।", "চলো এই শান্তিটা একসাথে ধরে রাখি।", "শান্ত মন সবকিছু পরিষ্কার দেখে।"],
-		"bl": ["Shanto thakao ek dhoroner shokti.", "Cholo ei shanti ta ekshathe dhore rakhi.", "Shanto mon shobkichu porishkar dekhe."],
-	},
-	"heavy": {
-		"en": ["I'm here with you, {name}. You don't have to carry it alone.", "Heavy days end too. Let's breathe together.", "Be gentle with yourself today. I'll stay close."],
-		"bn": ["আমি তোমার পাশে আছি, {name}। একা বয়ে বেড়াতে হবে না।", "ভারী দিনও শেষ হয়। চলো একসাথে শ্বাস নিই।", "আজ নিজের সাথে কোমল থেকো। আমি কাছেই আছি।"],
-		"bl": ["Ami tomar pashe achi, {name}. Eka boye berate hobe na.", "Bhari din-o shesh hoy. Cholo ekshathe shash nii.", "Aj nijer shathe komol theko. Ami kachei achi."],
-	},
+# ------------------------------------------------------------------ How is your heart? (5 questions, 4 answers, score 3..0)
+const HEART_Q := [
+	{"area": "Heart", "q": "How does your heart feel right now?", "a": ["Light and happy", "Calm", "A little heavy", "Very heavy"]},
+	{"area": "Sleep", "q": "How did you sleep last night?", "a": ["Very well", "Okay", "Not enough", "Badly"]},
+	{"area": "Energy", "q": "How much energy do you have today?", "a": ["Plenty", "Some", "A little", "Almost none"]},
+	{"area": "Connection", "q": "How connected do you feel to people around you?", "a": ["Very connected", "Somewhat", "A little distant", "Alone"]},
+	{"area": "Kindness", "q": "How kind have you been to yourself today?", "a": ["Very kind", "Somewhat kind", "Not much", "Not at all"]},
+]
+
+const HEART_BANDS := [
+	{"min": 12, "title": "Glowing", "text": "Your heart is shining brightly today. Keep doing what nourishes you, and share a little of this light."},
+	{"min": 8, "title": "Steady", "text": "Your heart is steady. A few gentle moments of care will keep this calm close."},
+	{"min": 4, "title": "Tender", "text": "Your heart is tender today. Go slowly, rest when you can, and be gentle with yourself."},
+	{"min": 0, "title": "Heavy", "text": "Your heart is carrying a lot. You don't have to carry it alone - reach out to someone you trust, and take one small, kind step for yourself."},
+]
+
+const HEART_TIPS := {
+	"Heart": "Try two minutes of slow breathing with your Light.",
+	"Sleep": "Tonight, try the Sleep sounds and an early, screen-free rest.",
+	"Energy": "Drink some water and take a short walk in fresh air.",
+	"Connection": "Send a kind message to someone you care about.",
+	"Kindness": "Speak to yourself the way you would comfort a friend.",
 }
 
-# ------------------------------------------------------------------ Talk (a fire that listens)
+# ------------------------------------------------------------------ Bedtime stories (original gentle retellings)
+const STORIES := [
+	{"id": "velveteen_rabbit", "title": "The Velveteen Rabbit", "sub": "A gentle retelling of the classic by Margery Williams", "text": "Once, in a quiet nursery, there lived a soft rabbit made of velveteen. He was not shiny or clever like the wind-up toys, so he often felt small.\n\nOne night, the wise old Skin Horse told him a secret. \"Real isn't how you are made,\" he said. \"It's a thing that happens when someone loves you for a long, long time.\"\n\nSoon the Boy began to hold the Rabbit close every night. They whispered under the blankets, played in the garden, and shared long summer afternoons. The Rabbit's fur grew thin and his ears grew soft, but he did not mind at all, because he was loved.\n\nOne evening, a kind fairy made of moonlight found him. \"You were loved so truly,\" she said, \"that now you are Real.\" And the Rabbit hopped into the silver grass, light and free, carrying all that love inside him.\n\nSleep softly. You are loved, just as you are."},
+	{"id": "peter_rabbit", "title": "The Tale of Peter Rabbit", "sub": "A gentle retelling of the classic by Beatrix Potter", "text": "Once upon a time, four little rabbits lived beneath the roots of a big fir tree: Flopsy, Mopsy, Cotton-tail, and Peter.\n\nOne morning, Mother Rabbit said, \"You may play in the fields, but please stay away from Mr. McGregor's garden.\" Flopsy, Mopsy, and Cotton-tail went to gather blackberries. But curious Peter squeezed under the garden gate.\n\nHe nibbled lettuces and crunchy beans until Mr. McGregor came along. Peter hurried away, lost his little blue jacket, and hid in a watering can. At last he slipped quietly under the gate and ran all the way home.\n\nPeter was very tired, so his mother tucked him into bed with a warm cup of camomile tea. Outside, the evening was soft and still, and Peter knew he was safe at home.\n\nNow close your eyes. You are home, and you are safe."},
+	{"id": "wind_in_the_willows", "title": "The Wind in the Willows", "sub": "A gentle retelling of the classic by Kenneth Grahame", "text": "One bright spring morning, Mole put down his broom, climbed up from his little underground home, and found the river for the very first time.\n\nIt sparkled and chuckled and slid along, and on its bank sat Water Rat. \"Would you like to come boating?\" Rat asked kindly. So they drifted together, sharing a picnic basket full of good things, while willow leaves whispered above them.\n\nAs the sun went down, the water turned gold and then silver. The two friends rowed slowly home, listening to the reeds sighing in the evening wind.\n\nThat night, Mole lay in a cosy bed by the river, warm and content. He had found a new friend and a beautiful new world.\n\nLet the river carry you gently into sleep."},
+	{"id": "rupkothar_golpo", "title": "রূপকথার গল্প", "sub": "একটি নতুন, শান্ত রূপকথা", "text": "অনেক অনেক দিন আগে, এক নীল পাহাড়ের কোলে ছোট্ট এক গ্রাম ছিল। সেই গ্রামে থাকত মিষ্টি এক মেয়ে, নাম তার জোনাকি।\n\nপ্রতি রাতে জোনাকি জানালার পাশে বসে আকাশের তারা গুনত। এক রাতে সবচেয়ে ছোট্ট তারাটা টুপ করে নেমে এল তার বাগানে। তারাটা ফিসফিস করে বলল, \"আমি পথ হারিয়েছি। আমাকে কি বাড়ি ফিরতে সাহায্য করবে?\"\n\nজোনাকি তারাটাকে আঁচলে জড়িয়ে নিয়ে চলল নদীর ধারে। পথে জোনাকি পোকারা আলো জ্বালিয়ে দিল, ব্যাঙেরা নরম সুরে গান গাইল, আর বাতাস কানে কানে পথ দেখাল।\n\nনদীর জলে চাঁদের আলো পড়ে তৈরি হলো রুপালি এক সিঁড়ি। ছোট্ট তারাটা সেই সিঁড়ি বেয়ে উঠে গেল আকাশে, আর যাওয়ার আগে বলল, \"তুমি যখনই অন্ধকারে থাকবে, আমি তোমার জন্য জ্বলব।\"\n\nসেই থেকে প্রতি রাতে আকাশের এক কোণে একটা তারা একটু বেশি উজ্জ্বল হয়ে জ্বলে, শুধু জোনাকির জন্য।\n\nএখন চোখ বন্ধ করো। তোমার তারাটাও তোমার জন্য জ্বলছে। শুভ রাত্রি।"},
+]
+
+# ------------------------------------------------------------------ Talk (a Light that listens)
 const TALK := {
 	"hello": {
 		"en": ["Hi {name}. I'm {fire}. I'm here, and I'm listening. How are you feeling?"],
@@ -185,56 +187,16 @@ const TALK := {
 }
 
 const TOPIC_LINES := {
-	"family": {
-		"en": ["Family can hold so much love and so much weight at the same time."],
-		"bn": ["পরিবারে একসাথে অনেক ভালোবাসা আর অনেক ভারও থাকে।"],
-		"bl": ["Poribare ekshathe onek bhalobasha ar onek bhar-o thake."],
-	},
-	"work": {
-		"en": ["Work can take so much from us. You deserve rest too."],
-		"bn": ["কাজ আমাদের কাছ থেকে অনেক কিছু নেয়। তোমারও বিশ্রাম প্রাপ্য।"],
-		"bl": ["Kaj amader kach theke onek kichu ney. Tomaro bishram prappo."],
-	},
-	"study": {
-		"en": ["Studying is hard work. Your effort counts, even when results take time."],
-		"bn": ["পড়াশোনা কঠিন কাজ। ফল আসতে সময় লাগলেও তোমার চেষ্টা গোনা হয়।"],
-		"bl": ["Porashona kothin kaj. Fol ashte shomoy lagleo tomar chesta gona hoy."],
-	},
-	"friend": {
-		"en": ["Friends mean a lot. It hurts when things feel distant, and it's lovely when they're close."],
-		"bn": ["বন্ধুরা অনেক কিছু। দূরত্ব লাগলে কষ্ট হয়, কাছে থাকলে কী সুন্দর লাগে।"],
-		"bl": ["Bondhura onek kichu. Durotto lagle koshto hoy, kache thakle ki shundor lage."],
-	},
-	"love": {
-		"en": ["Love is one of the brightest lights we have. It can also make our hearts tender."],
-		"bn": ["ভালোবাসা আমাদের সবচেয়ে উজ্জ্বল আলোর একটা। এটা মনকে নরমও করে দেয়।"],
-		"bl": ["Bhalobasha amader shobcheye ujjol alor ekta. Eta mon ke noromo kore dey."],
-	},
-	"tired": {
-		"en": ["You sound tired. Rest is not giving up - it's how light gathers itself again."],
-		"bn": ["তোমাকে ক্লান্ত মনে হচ্ছে। বিশ্রাম মানে হার নয়, এভাবেই আলো আবার শক্তি জোগায়।"],
-		"bl": ["Tomake klanto mone hocche. Bishram mane har noy, ebhabei alo abar shokti jogay."],
-	},
-	"alone": {
-		"en": ["Feeling alone is so heavy. But right now, you're not alone - I'm here with you."],
-		"bn": ["একা লাগা অনেক ভারী। কিন্তু এই মুহূর্তে তুমি একা নও, আমি আছি।"],
-		"bl": ["Eka laga onek bhari. Kintu ei muhurte tumi eka nao, ami achi."],
-	},
-	"worry": {
-		"en": ["Worry makes everything feel urgent. Let's slow down together - in for 4, out for 6."],
-		"bn": ["দুশ্চিন্তা সবকিছুকে জরুরি মনে করায়। চলো ধীরে হই, ৪ গুনে শ্বাস নাও, ৬ গুনে ছাড়ো।"],
-		"bl": ["Dushchinta shobkichu ke joruri mone koray. Cholo dhire hoi, 4 gune shash nao, 6 gune charo."],
-	},
-	"health": {
-		"en": ["Your body has been working hard for you. Please be gentle with it, and with yourself."],
-		"bn": ["তোমার শরীর তোমার জন্য অনেক খাটছে। ওর সাথে, আর নিজের সাথে কোমল থেকো।"],
-		"bl": ["Tomar shorir tomar jonno onek khatche. Or shathe, ar nijer shathe komol theko."],
-	},
-	"money": {
-		"en": ["Money worries can feel endless. You are more than any number - one step at a time."],
-		"bn": ["টাকার চিন্তা যেন শেষ হয় না। তুমি কোনো সংখ্যার চেয়ে অনেক বেশি। একবারে এক পা।"],
-		"bl": ["Takar chinta jeno shesh hoy na. Tumi kono shongkhar cheye onek beshi. Ekbare ek pa."],
-	},
+	"family": {"en": ["Family can hold so much love and so much weight at the same time."], "bn": ["পরিবারে একসাথে অনেক ভালোবাসা আর অনেক ভারও থাকে।"], "bl": ["Poribare ekshathe onek bhalobasha ar onek bhar-o thake."]},
+	"work": {"en": ["Work can take so much from us. You deserve rest too."], "bn": ["কাজ আমাদের কাছ থেকে অনেক কিছু নেয়। তোমারও বিশ্রাম প্রাপ্য।"], "bl": ["Kaj amader kach theke onek kichu ney. Tomaro bishram prappo."]},
+	"study": {"en": ["Studying is hard work. Your effort counts, even when results take time."], "bn": ["পড়াশোনা কঠিন কাজ। ফল আসতে সময় লাগলেও তোমার চেষ্টা গোনা হয়।"], "bl": ["Porashona kothin kaj. Fol ashte shomoy lagleo tomar chesta gona hoy."]},
+	"friend": {"en": ["Friends mean a lot. It hurts when things feel distant, and it's lovely when they're close."], "bn": ["বন্ধুরা অনেক কিছু। দূরত্ব লাগলে কষ্ট হয়, কাছে থাকলে কী সুন্দর লাগে।"], "bl": ["Bondhura onek kichu. Durotto lagle koshto hoy, kache thakle ki shundor lage."]},
+	"love": {"en": ["Love is one of the brightest lights we have. It can also make our hearts tender."], "bn": ["ভালোবাসা আমাদের সবচেয়ে উজ্জ্বল আলোর একটা। এটা মনকে নরমও করে দেয়।"], "bl": ["Bhalobasha amader shobcheye ujjol alor ekta. Eta mon ke noromo kore dey."]},
+	"tired": {"en": ["You sound tired. Rest is not giving up - it's how light gathers itself again."], "bn": ["তোমাকে ক্লান্ত মনে হচ্ছে। বিশ্রাম মানে হার নয়, এভাবেই আলো আবার শক্তি জোগায়।"], "bl": ["Tomake klanto mone hocche. Bishram mane har noy, ebhabei alo abar shokti jogay."]},
+	"alone": {"en": ["Feeling alone is so heavy. But right now, you're not alone - I'm here with you."], "bn": ["একা লাগা অনেক ভারী। কিন্তু এই মুহূর্তে তুমি একা নও, আমি আছি।"], "bl": ["Eka laga onek bhari. Kintu ei muhurte tumi eka nao, ami achi."]},
+	"worry": {"en": ["Worry makes everything feel urgent. Let's slow down together - in for 4, out for 6."], "bn": ["দুশ্চিন্তা সবকিছুকে জরুরি মনে করায়। চলো ধীরে হই, ৪ গুনে শ্বাস নাও, ৬ গুনে ছাড়ো।"], "bl": ["Dushchinta shobkichu ke joruri mone koray. Cholo dhire hoi, 4 gune shash nao, 6 gune charo."]},
+	"health": {"en": ["Your body has been working hard for you. Please be gentle with it, and with yourself."], "bn": ["তোমার শরীর তোমার জন্য অনেক খাটছে। ওর সাথে, আর নিজের সাথে কোমল থেকো।"], "bl": ["Tomar shorir tomar jonno onek khatche. Or shathe, ar nijer shathe komol theko."]},
+	"money": {"en": ["Money worries can feel endless. You are more than any number - one step at a time."], "bn": ["টাকার চিন্তা যেন শেষ হয় না। তুমি কোনো সংখ্যার চেয়ে অনেক বেশি। একবারে এক পা।"], "bl": ["Takar chinta jeno shesh hoy na. Tumi kono shongkhar cheye onek beshi. Ekbare ek pa."]},
 }
 
 const CRISIS_WORDS := ["suicide", "kill myself", "end my life", "want to die", "self harm", "hurt myself", "morte chai", "mora jabo", "bachte chai na", "atmohotta", "আত্মহত্যা", "মরে যেতে", "মরতে চাই", "বাঁচতে চাই না", "নিজেকে শেষ"]
@@ -243,9 +205,9 @@ const GREET_WORDS := ["hi", "hello", "hey", "salam", "assalamu", "kemon acho", "
 const LOW_WORDS := ["sad", "cry", "hurt", "depressed", "upset", "bad", "kharap", "koshto", "kosto", "dukkho", "kanna", "খারাপ", "কষ্ট", "দুঃখ", "কান্না"]
 const HAPPY_WORDS := ["happy", "great", "good", "glad", "excited", "joy", "khushi", "valo", "bhalo", "anondo", "খুশি", "আনন্দ", "ভালো"]
 const TOPICS := {
-	"family": ["family", "mother", "father", "mom", "dad", "parents", "brother", "sister", "wife", "husband", "child", "baby", "ma ", "baba", "bhai", "bon", "bou", "পরিবার", "মা", "বাবা", "ভাই", "বোন", "বউ", "স্বামী", "সন্তান"],
-	"work": ["work", "job", "office", "boss", "career", "kaj", "chakri", "office", "কাজ", "চাকরি", "অফিস", "বস"],
-	"study": ["exam", "study", "school", "college", "university", "class", "result", "porashona", "pora", "porikkha", "পরীক্ষা", "পড়াশোনা", "স্কুল", "কলেজ", "ক্লাস", "রেজাল্ট"],
+	"family": ["family", "mother", "father", "mom", "dad", "parents", "brother", "sister", "wife", "husband", "child", "baby", "baba", "bhai", "bou", "পরিবার", "মা", "বাবা", "ভাই", "বোন", "বউ", "স্বামী", "সন্তান"],
+	"work": ["work", "job", "office", "boss", "career", "kaj", "chakri", "কাজ", "চাকরি", "অফিস", "বস"],
+	"study": ["exam", "study", "school", "college", "university", "class", "result", "porashona", "porikkha", "পরীক্ষা", "পড়াশোনা", "স্কুল", "কলেজ", "ক্লাস", "রেজাল্ট"],
 	"friend": ["friend", "friends", "bondhu", "বন্ধু"],
 	"love": ["love", "relationship", "breakup", "partner", "bhalobasha", "prem", "ভালোবাসা", "প্রেম", "সম্পর্ক"],
 	"tired": ["tired", "exhausted", "sleep", "drained", "klanto", "ghum", "ক্লান্ত", "ঘুম"],
@@ -255,7 +217,6 @@ const TOPICS := {
 	"money": ["money", "debt", "loan", "salary", "bill", "taka", "টাকা", "ঋণ", "বেতন"],
 }
 
-# ------------------------------------------------------------------ Quiet Together
 const QUIET := {
 	"en": ["I'm here with you.", "We don't have to hurry.", "Look... the light is getting closer.", "Every breath brings us nearer.", "We'll reach the light together.", "Thank you for staying with me."],
 	"bn": ["আমি তোমার সাথে আছি।", "আমাদের তাড়াহুড়ো করার দরকার নেই।", "দেখো... আলোটা কাছে আসছে।", "প্রতিটা শ্বাস আমাদের আরও কাছে নিয়ে যায়।", "আমরা একসাথে আলোর কাছে পৌঁছাব।", "আমার সাথে থাকার জন্য ধন্যবাদ।"],

@@ -1,0 +1,2 @@
+Put authorised Quran recitation files here (ogg/mp3/wav):
+al_mulk, three_quls (or al_ikhlas, al_falaq, an_nas), ayatul_kursi, ar_rahman

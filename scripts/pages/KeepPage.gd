@@ -1,5 +1,5 @@
 extends Control
-## Keep It Alive: feed your fire drops of light. It grows Spark -> Ember -> Flame -> Glow -> Star -> Sun,
+## Keep It Alive: feed your Light drops of light. It grows Spark -> Ember -> Flame -> Glow -> Star -> Sun,
 ## and every stage adds one new, calm move.
 
 const UI = preload("res://scripts/UI.gd")
@@ -52,7 +52,6 @@ var breath_left: float = 0.0
 var breath_holding: int = -1
 var breath_next: float = 12.0
 var _bhap: float = 0.0
-
 var score_label: Label
 var stage_label: Label
 var ready_box: VBoxContainer
@@ -81,7 +80,6 @@ func setup(m) -> void:
 	fx = Node2D.new()
 	add_child(fx)
 	fx.draw.connect(_draw_fx)
-
 	ui_nodes.append(main.back_button(self))
 	pause_btn = main.icon_button("pause", 84.0)
 	add_child(pause_btn)
@@ -94,60 +92,58 @@ func setup(m) -> void:
 	UI.place(help_btn, 1.0, 0.0, 1.0, 0.0, -112.0, 44.0, -28.0, 128.0)
 	help_btn.pressed.connect(_show_guide)
 	ui_nodes.append(help_btn)
-
-	score_label = UI.label("0", 70, UI.C_TEXT)
+	score_label = UI.label("0", 68, UI.C_TEXT)
 	add_child(score_label)
-	UI.place(score_label, 0.25, 0.0, 0.75, 0.0, 0.0, 40.0, 0.0, 132.0)
+	UI.place(score_label, 0.25, 0.0, 0.75, 0.0, 0.0, 40.0, 0.0, 130.0)
 	stage_label = UI.label("", 21, UI.C_FAINT)
 	add_child(stage_label)
-	UI.place(stage_label, 0.05, 0.0, 0.95, 0.0, 0.0, 130.0, 0.0, 170.0)
+	UI.place(stage_label, 0.05, 0.0, 0.95, 0.0, 0.0, 128.0, 0.0, 168.0)
 
 	ready_box = VBoxContainer.new()
 	add_child(ready_box)
-	UI.place(ready_box, 0.0, 0.66, 1.0, 0.66, 56.0, 0.0, -56.0, 320.0)
+	UI.place(ready_box, 0.0, 0.66, 1.0, 0.66, 54.0, 0.0, -54.0, 320.0)
 	ready_box.add_theme_constant_override("separation", 12)
-	ready_box.add_child(UI.label(main.t("Light appears on the left or right."), 27, UI.C_TEXT))
-	ready_box.add_child(UI.label(main.t("Tap that side to feed {fire}."), 27, UI.C_TEXT))
-	ready_box.add_child(UI.label(main.t("New moves unlock as {fire} grows."), 23, UI.C_WARM))
-	ready_box.add_child(UI.label(main.t("Tap anywhere to begin"), 29, UI.C_ACCENT))
+	ready_box.add_child(UI.label(main.t("Light appears on the left or right."), 26, UI.C_TEXT))
+	ready_box.add_child(UI.label(main.t("Tap that side to feed {fire}."), 26, UI.C_TEXT))
+	ready_box.add_child(UI.label(main.t("New moves unlock as {fire} grows."), 22, UI.C_WARM))
+	ready_box.add_child(UI.label(main.t("Tap anywhere to begin"), 28, UI.C_ACCENT))
 
 	over_box = _panel_box()
-	over_box.add_child(UI.label(main.t("{fire} is resting"), 38, UI.C_TEXT))
-	over_score = UI.label("0", 90, UI.C_TEXT)
+	over_box.add_child(UI.label(main.t("{fire} is resting"), 36, UI.C_TEXT))
+	over_score = UI.label("0", 86, UI.C_TEXT)
 	over_box.add_child(over_score)
-	over_best = UI.label("", 25, UI.C_MUTED)
+	over_best = UI.label("", 24, UI.C_MUTED)
 	over_box.add_child(over_best)
-	over_desc = UI.label("", 25, UI.C_WARM)
+	over_desc = UI.label("", 24, UI.C_WARM)
 	over_box.add_child(over_desc)
-	var again: Button = main.pill(main.t("Begin again"), 30, true)
-	again.custom_minimum_size = Vector2(0, 88)
+	var again: Button = main.pill(main.t("Begin again"), 29, true)
+	again.custom_minimum_size = Vector2(0, 86)
 	over_box.add_child(again)
 	again.pressed.connect(_restart)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	over_box.add_child(row)
-	var card_b: Button = main.pill(main.t("Save card"), 26, false)
+	var card_b: Button = main.pill(main.t("Save card"), 25, false)
 	card_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(card_b)
 	card_b.pressed.connect(func() -> void: main.save_card(over_line))
-	var home_b: Button = main.pill(main.t("Home"), 26, false)
+	var home_b: Button = main.pill(main.t("Home"), 25, false)
 	home_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(home_b)
 	home_b.pressed.connect(func() -> void: main.go("home"))
 	ui_nodes.append(over_box)
 
 	pause_box = _panel_box()
-	pause_box.add_child(UI.label(main.t("Paused"), 42, UI.C_TEXT))
-	pause_box.add_child(UI.label(main.t("{fire} is waiting for you."), 25, UI.C_MUTED))
-	var res: Button = main.pill(main.t("Resume"), 30, true)
-	res.custom_minimum_size = Vector2(0, 88)
+	pause_box.add_child(UI.label(main.t("Paused"), 40, UI.C_TEXT))
+	pause_box.add_child(UI.label(main.t("{fire} is waiting for you."), 24, UI.C_MUTED))
+	var res: Button = main.pill(main.t("Resume"), 29, true)
+	res.custom_minimum_size = Vector2(0, 86)
 	pause_box.add_child(res)
 	res.pressed.connect(_resume)
-	var home2: Button = main.pill(main.t("Home"), 28, false)
+	var home2: Button = main.pill(main.t("Home"), 27, false)
 	pause_box.add_child(home2)
 	home2.pressed.connect(func() -> void: main.go("home"))
 	ui_nodes.append(pause_box)
-
 	_reset()
 	if not bool(main.profile.get("keep_seen", false)):
 		main.profile["keep_seen"] = true
@@ -215,9 +211,9 @@ func _start() -> void:
 	ready_box.visible = false
 	pause_btn.visible = true
 	help_btn.visible = false
-	main.audio.fx("bowl", -6.0, 1.1)
+	main.audio.fx("wake", -6.0)
 	main.haptic_named("happy")
-	main.light.set_expr("happy", 1.0)
+	main.light.set_expr("encouraged", 1.0)
 	main.audio.pad_db = -9.0
 
 
@@ -266,7 +262,6 @@ func on_exit() -> void:
 	main.save_profile()
 
 
-# ------------------------------------------------------------------ input
 func _input(event: InputEvent) -> void:
 	if not is_processing_input() or main.dialog_open():
 		return
@@ -389,7 +384,7 @@ func _touch_shadow(i: int) -> void:
 	streak = 0
 	energy = maxf(0.0, energy - 9.0)
 	main.light.set_expr("surprised", 1.0)
-	main.audio.fx("fade", -8.0, 1.0)
+	main.audio.fx("surprise", -8.0)
 	main.haptic_named("miss")
 	_after_energy_change()
 
@@ -494,7 +489,7 @@ func _check_stage() -> void:
 		main.toast_msg("%s %s!   %s" % [main.t("{fire} grew into"), main.t(str(st["name"])), main.t(str(st["new"]))], 3.4)
 		main.audio.fx("bowl", -5.0, 1.0)
 		main.audio.fx("chimes", -9.0)
-		main.light.set_expr("giggle", 2.0)
+		main.light.set_expr("encouraged", 2.0)
 		main.light.burst(20)
 		main.haptic_named("grow")
 		intro_pause = 2.2
@@ -516,7 +511,6 @@ func _stage_text() -> void:
 		stage_label.text = nm
 
 
-# ------------------------------------------------------------------ loop
 func _process(delta: float) -> void:
 	_pulse_t += delta
 	if state == "ready":
@@ -752,7 +746,7 @@ func _game_over() -> void:
 	main.light.target_brightness = 0.7
 	main.light.set_base("sleepy")
 	main.audio.pad2_db = -80.0
-	main.audio.fx("fade", -6.0, 0.8)
+	main.audio.fx("yawn", -6.0)
 	main.haptic_seq([[0.0, 90, 0.6], [0.3, 60, 0.45], [0.6, 40, 0.3]])
 	main.sky_calm_target = 0.0
 	var best: int = int(main.profile.get("best", 0))
@@ -803,7 +797,7 @@ func autotest() -> void:
 	_check_stage()
 	intro_pause = 0.0
 	var tt: float = 0.0
-	while tt < 4.0:
+	while tt < 3.0:
 		await main.wait(0.15)
 		tt += 0.15
 		if orbs.size() > 0:

@@ -1,0 +1,6 @@
+Put your Bed Time Story MP3 files here with EXACTLY these names:
+  story_ant_and_grasshopper.mp3   - Bed Time Bangla Story - The Ant and the Grasshopper
+  story_rager_oshudh.mp3          - Bed Time Bangla Story - Rager Oshudh by Sukumar Ray
+  story_rizik.mp3                 - Bed Time Islamic Story - Rizik
+  podcast_law_of_success.mp3      - Podcast - Law of Success
+(.ogg or .wav with the same name also work.) Then run: bash TheLight_V2_0.sh
