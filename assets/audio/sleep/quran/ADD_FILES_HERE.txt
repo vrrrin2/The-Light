@@ -1,6 +1,6 @@
-Put your Quran MP3 files here with EXACTLY these names:
-  quran_al_mulk.mp3        - Al-Mulk
-  quran_three_quls.mp3     - The Three Quls (Al-Ikhlas, Al-Falaq, An-Nas in one file)
-  quran_ayatul_kursi.mp3   - Ayatul Kursi
-  quran_ar_rahman.mp3      - Surah Ar-Rahman
-(.ogg or .wav with the same name also work.) Then run: bash TheLight_V2_0.sh
+Quran MP3 files - EXACT names:
+  quran_al_mulk.mp3        Al-Mulk
+  quran_three_quls.mp3     The Three Quls (Al-Ikhlas, Al-Falaq, An-Nas in one file)
+  quran_ayatul_kursi.mp3   Ayatul Kursi
+  quran_ar_rahman.mp3      Surah Ar-Rahman
+Replace a file any time with the same name, then run ./The_Light_V2_2.sh again.

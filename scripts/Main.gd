@@ -12,7 +12,7 @@ const Lang2 = preload("res://scripts/Lang2.gd")
 const HeartUI = preload("res://scripts/HeartUI.gd")
 const Words = preload("res://scripts/Words.gd")
 
-const VERSION := "2.0.0"
+const VERSION := "2.2.0"
 const SAVE_PATH := "user://the_light_save.json"
 const CONFIG_SCRIPT := "res://scripts/Config.gd"
 const DEFAULT_NAME := "Light"
@@ -44,7 +44,7 @@ var profile: Dictionary = {
 	"sound": true, "music": true, "haptics": true, "theme": 0, "lang": "en",
 	"breath_min": 0.0, "quiet_min": 0.0, "games": 0, "visits": 0,
 	"guide_seen": false, "keep_seen": false, "rate_next": 3, "my_ratings": [], "rate_queue": [],
-	"journal": {}, "stars": [], "star_day": "", "heart": {}, "heart_log": [],
+	"journal": {}, "stars": [], "star_day": "", "heart": {}, "heart_log": [], "heart_today_date": "", "heart_today_state": "",
 	"sleep_min": 10, "sleep_vol": 0.8, "sleep_cat": 0, "sleep_track": "",
 }
 

@@ -1,5 +1,7 @@
 extends RefCounted
-## Your Heart (V2.0): one warm question on the first opening of each local day, and a simple diary.
+## Your Heart (V2.2): one centred popup on the first opening of each local day, and a simple diary.
+## The popup lives on the overlay layer, so the Home page underneath never moves or resizes.
+## After an answer, the supportive line is shown in the EXISTING Home tagline (see HomePage.show_heart_line).
 ## Data: profile["heart_log"] = [{"date": "YYYY-MM-DD", "state": "Peaceful"}, ...] newest first.
 
 const UI = preload("res://scripts/UI.gd")
@@ -16,12 +18,12 @@ const COLORS := {
 const EXPR := {"Peaceful": "calm", "Good": "happy", "Hopeful": "encouraged", "Tired": "sleepy", "Low": "love", "Heavy": "love"}
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 const REPLY := {
-	"Peaceful": {"en": "I can feel your calm. Let's keep it close today.", "bn": "তোমার শান্তিটা টের পাচ্ছি। আজ এটা কাছে রাখি।", "bl": "Tomar shanti ta ter pacchi. Aj eta kache rakhi."},
-	"Good": {"en": "That makes me glow. I'm happy for you.", "bn": "শুনে আমি উজ্জ্বল হয়ে উঠলাম। তোমার জন্য খুশি।", "bl": "Shune ami ujjol hoye uthlam. Tomar jonno khushi."},
-	"Hopeful": {"en": "Hope is a quiet kind of light. Hold on to it.", "bn": "আশা এক নীরব আলো। ওটা ধরে রাখো।", "bl": "Asha ek nirob alo. Ota dhore rakho."},
-	"Tired": {"en": "Rest is allowed. Be gentle with yourself today.", "bn": "বিশ্রাম নেওয়া যায়। আজ নিজের সাথে কোমল থেকো।", "bl": "Bishram neowa jay. Aj nijer shathe komol theko."},
-	"Low": {"en": "I'm right here with you. One small breath at a time.", "bn": "আমি তোমার পাশেই আছি। একটু একটু করে শ্বাস নাও।", "bl": "Ami tomar pashei achi. Ektu ektu kore shash nao."},
-	"Heavy": {"en": "You don't have to carry it alone. I'm staying close.", "bn": "একা বয়ে বেড়াতে হবে না। আমি কাছেই আছি।", "bl": "Eka boye berate hobe na. Ami kachei achi."},
+	"Peaceful": {"en": "Keep this calm close today.", "bn": "আজ এই শান্তিটা কাছে রেখো।", "bl": "Aj ei shanti ta kache rekho."},
+	"Good": {"en": "That makes your Light glow brighter.", "bn": "এতে তোমার আলো আরও উজ্জ্বল হলো।", "bl": "Ete tomar alo aro ujjol holo."},
+	"Hopeful": {"en": "Hold on to that hope. It is light.", "bn": "আশাটা ধরে রাখো। ওটাই আলো।", "bl": "Asha ta dhore rakho. Otai alo."},
+	"Tired": {"en": "Rest is allowed. Go gently today.", "bn": "বিশ্রাম নেওয়া যায়। আজ ধীরে চলো।", "bl": "Bishram neowa jay. Aj dhire cholo."},
+	"Low": {"en": "Take today gently. Your Light is with you.", "bn": "আজ নিজের সাথে কোমল থেকো। তোমার আলো পাশে আছে।", "bl": "Aj nijer shathe komol theko. Tomar alo pashe ache."},
+	"Heavy": {"en": "You don't carry it alone. Your Light is here.", "bn": "একা বইতে হবে না। তোমার আলো পাশে আছে।", "bl": "Eka boite hobe na. Tomar alo pashe ache."},
 }
 
 
@@ -66,6 +68,9 @@ static func migrate(m) -> void:
 	while clean.size() > 400:
 		clean.pop_back()
 	p["heart_log"] = clean
+	if not clean.is_empty():
+		p["heart_today_date"] = str(clean[0]["date"])
+		p["heart_today_state"] = str(clean[0]["state"])
 
 
 static func answered_today(m) -> bool:
@@ -95,20 +100,22 @@ static func record(m, state: String) -> void:
 			log.remove_at(i)
 	log.push_front({"date": day, "state": state})
 	m.profile["heart_log"] = log
+	m.profile["heart_today_date"] = day
+	m.profile["heart_today_state"] = state
 	m.save_profile()
 	m.journal_add("heart", 1.0)
 
 
-static func _reply(m, state: String) -> String:
-	var r: Dictionary = REPLY[state]
-	return str(r.get(m.lang(), r["en"]))
+static func reply_for(m, state: String) -> String:
+	var r: Dictionary = REPLY.get(state, REPLY["Low"])
+	return str(r.get(m.lang(), r["en"])).replace("{name}", m.player_name())
 
 
 static func _answer_box(col: Color, alpha: float) -> StyleBoxFlat:
-	return UI.box(Color(col.r, col.g, col.b, alpha), Color(col.r, col.g, col.b, 0.38), 36, 1, 18, 14)
+	return UI.box(Color(col.r, col.g, col.b, alpha), Color(col.r, col.g, col.b, 0.36), 34, 1, 16, 14)
 
 
-## The daily question: a soft floating card near the bottom, so the Light stays visible above it.
+## The daily question: one compact, centred, rounded popup above the unchanged Home page.
 static func ask(m) -> void:
 	m.close_dialog()
 	var root := Control.new()
@@ -116,23 +123,29 @@ static func ask(m) -> void:
 	m.overlay.add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.03, 0.30)
+	dim.color = Color(0.0, 0.0, 0.03, 0.45)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var card := PanelContainer.new()
-	var sb: StyleBoxFlat = UI.box(Color(0.07, 0.11, 0.21, 0.94), Color(0.55, 0.85, 1.0, 0.26), 38, 1, 30, 28)
-	sb.shadow_color = Color(0.35, 0.62, 1.0, 0.20)
-	sb.shadow_size = 22
+	var w: float = minf(620.0, m.vs().x - 64.0)
+	card.custom_minimum_size = Vector2(w, 0)
+	var sb: StyleBoxFlat = UI.box(Color(0.07, 0.11, 0.21, 0.96), Color(0.55, 0.85, 1.0, 0.24), 40, 1, 32, 30)
+	sb.shadow_color = Color(0.35, 0.62, 1.0, 0.18)
+	sb.shadow_size = 24
 	card.add_theme_stylebox_override("panel", sb)
-	root.add_child(card)
-	UI.place(card, 0.06, 1.0, 0.94, 1.0, 0.0, 0.0, 0.0, -96.0)
-	card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	center.add_child(card)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 16)
+	box.add_theme_constant_override("separation", 18)
 	card.add_child(box)
+	var ic: Control = UI.icon("heart", 54, Color(1.0, 0.70, 0.78))
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(ic)
 	box.add_child(UI.label(m.t("How are you feeling today, {name}?"), 29, UI.C_TEXT))
-	box.add_child(UI.label(m.t("One small note for your heart diary."), 21, UI.C_MUTED))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
@@ -155,7 +168,7 @@ static func ask(m) -> void:
 		for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(cn, col.lerp(Color(1, 1, 1), 0.55))
 		grid.add_child(b)
-		b.pressed.connect(func() -> void: _answer(m, root, state))
+		b.pressed.connect(func() -> void: _answer(m, root, card, state))
 	var later := Button.new()
 	later.text = m.t("Not now")
 	later.flat = true
@@ -164,27 +177,33 @@ static func ask(m) -> void:
 	for cn2 in ["font_color", "font_hover_color", "font_pressed_color"]:
 		later.add_theme_color_override(cn2, UI.C_FAINT)
 	box.add_child(later)
-	later.pressed.connect(func() -> void: _dismiss(m, root))
+	later.pressed.connect(func() -> void: _close(m, root, card))
 	m.dialog = root
 	root.modulate.a = 0.0
-	card.offset_bottom = -70.0
+	card.pivot_offset = Vector2(w * 0.5, 260.0)
+	card.scale = Vector2(0.96, 0.96)
 	var tw: Tween = m.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(root, "modulate:a", 1.0, 0.55).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(card, "offset_bottom", -96.0, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(root, "modulate:a", 1.0, 0.45).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(card, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	m.light.set_expr("curious", 2.0)
 
 
-static func _dismiss(m, root: Control) -> void:
+static func _close(m, root: Control, card: Control) -> void:
 	if m.dialog == root:
 		m.dialog = null
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in root.get_children():
+		if c is Control:
+			(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tw: Tween = m.create_tween()
-	tw.tween_property(root, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(root.queue_free)
+	tw.set_parallel(true)
+	tw.tween_property(root, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(card, "scale", Vector2(0.97, 0.97), 0.35)
+	tw.chain().tween_callback(root.queue_free)
 
 
-static func _answer(m, root: Control, state: String) -> void:
+static func _answer(m, root: Control, card: Control, state: String) -> void:
 	if root.has_meta("done"):
 		return
 	root.set_meta("done", true)
@@ -193,8 +212,11 @@ static func _answer(m, root: Control, state: String) -> void:
 	m.light.pulse(0.4)
 	m.audio.fx("coo", -8.0)
 	m.haptic_named("happy")
-	_dismiss(m, root)
-	m.float_msg(_reply(m, state), 4.5)
+	_close(m, root, card)
+	var line: String = reply_for(m, state)
+	var pg = m.page
+	if pg != null and is_instance_valid(pg) and pg.has_method("show_heart_line"):
+		pg.call("show_heart_line", line)
 
 
 static func fmt_date(m, d: String) -> String:
@@ -210,7 +232,7 @@ static func fmt_date(m, d: String) -> String:
 	return s
 
 
-## Heart history: date + condition, newest first, scrolls safely.
+## Heart history: date - condition, newest first, scrolls safely, opens separately from Home.
 static func show_history(m) -> void:
 	migrate(m)
 	var inner: VBoxContainer = m._dialog_shell(m.t("Your Heart"), "", 640.0)

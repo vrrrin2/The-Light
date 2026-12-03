@@ -1,6 +1,6 @@
-Put your Bed Time Story MP3 files here with EXACTLY these names:
-  story_ant_and_grasshopper.mp3   - Bed Time Bangla Story - The Ant and the Grasshopper
-  story_rager_oshudh.mp3          - Bed Time Bangla Story - Rager Oshudh by Sukumar Ray
-  story_rizik.mp3                 - Bed Time Islamic Story - Rizik
-  podcast_law_of_success.mp3      - Podcast - Law of Success
-(.ogg or .wav with the same name also work.) Then run: bash TheLight_V2_0.sh
+Bed Time Story MP3 files - EXACT names:
+  story_ant_and_grasshopper.mp3   The Ant and the Grasshopper (Bed Time Bangla Story)
+  story_rager_oshudh.mp3          Rager Oshudh by Sukumar Ray (Bed Time Bangla Story)
+  story_rizik.mp3                 Rizik (Bed Time Islamic Story)
+  podcast_law_of_success.mp3      Law of Success (Podcast)
+Replace a file any time with the same name, then run ./The_Light_V2_2.sh again.

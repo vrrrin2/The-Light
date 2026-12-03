@@ -1,7 +1,8 @@
 extends Control
-## Home: the Light greets you by name and offers three calm paths.
+## Home (V2.2): the Light greets you by name and offers three calm paths.
 ## Small secondary controls sit together at the bottom: Sleep | Settings | Heart.
-## On the first opening of each new day, one gentle Heart question appears.
+## Your Heart never changes this layout: the daily question is a popup on the overlay layer,
+## and its reply temporarily reuses the EXISTING tagline Label below the greeting.
 
 const UI = preload("res://scripts/UI.gd")
 const Words = preload("res://scripts/Words.gd")
@@ -9,6 +10,9 @@ const HeartUI = preload("res://scripts/HeartUI.gd")
 
 var main
 var ui_nodes: Array = []
+var tagline: Label
+var normal_tagline: String = ""
+var _tag_tween: Tween = null
 
 
 func setup(m) -> void:
@@ -34,10 +38,12 @@ func setup(m) -> void:
 	var g: Label = UI.label("%s, %s" % [main.t(greet), main.player_name()], 34, UI.C_TEXT)
 	add_child(g)
 	UI.place(g, 0.0, 0.32, 1.0, 0.32, 40.0, -40.0, -40.0, 14.0)
-	var sub_text: String = main.line(Words.WELCOME_BACK) if int(main.profile.get("visits", 0)) > 1 else main.t("{fire} is here with you.")
-	var sub: Label = UI.label(sub_text, 23, UI.C_MUTED)
-	add_child(sub)
-	UI.place(sub, 0.0, 0.32, 1.0, 0.32, 40.0, 16.0, -40.0, 86.0)
+	normal_tagline = main.line(Words.WELCOME_BACK) if int(main.profile.get("visits", 0)) > 1 else main.t("{fire} is here with you.")
+	tagline = UI.label(normal_tagline, 23, UI.C_MUTED)
+	tagline.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	tagline.clip_text = true
+	add_child(tagline)
+	UI.place(tagline, 0.0, 0.32, 1.0, 0.32, 40.0, 16.0, -40.0, 86.0)
 
 	var list := VBoxContainer.new()
 	add_child(list)
@@ -64,7 +70,6 @@ func setup(m) -> void:
 		tw.tween_property(c, "modulate:a", 1.0, 0.45)
 		i += 1
 
-	# Secondary controls: Sleep | Settings | Heart (same size and style, never louder than the Light)
 	var bar := HBoxContainer.new()
 	add_child(bar)
 	UI.place(bar, 0.0, 1.0, 0.0, 1.0, 32.0, -124.0, 32.0 + 76.0 * 3.0 + 20.0 * 2.0, -48.0)
@@ -97,6 +102,30 @@ func _ask_heart() -> void:
 		HeartUI.maybe_ask(main)
 
 
+## Shows a supportive line in the EXISTING tagline position for ~3.5 s, then restores the normal tagline.
+## Only text and opacity change - the Label keeps its anchors, offsets and size, so nothing moves.
+func show_heart_line(text: String) -> void:
+	if tagline == null or not is_instance_valid(tagline):
+		return
+	if _tag_tween != null and _tag_tween.is_valid():
+		_tag_tween.kill()
+	var heart_col: Color = Color(1.0, 0.86, 0.72)
+	_tag_tween = create_tween()
+	_tag_tween.tween_property(tagline, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
+	_tag_tween.tween_callback(func() -> void:
+		tagline.text = text
+		tagline.add_theme_color_override("font_color", heart_col)
+	)
+	_tag_tween.tween_property(tagline, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
+	_tag_tween.tween_interval(3.5)
+	_tag_tween.tween_property(tagline, "modulate:a", 0.0, 0.8).set_trans(Tween.TRANS_SINE)
+	_tag_tween.tween_callback(func() -> void:
+		tagline.text = normal_tagline
+		tagline.add_theme_color_override("font_color", UI.C_MUTED)
+	)
+	_tag_tween.tween_property(tagline, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+
+
 func _input(event: InputEvent) -> void:
 	if not is_processing_input() or main.dialog_open():
 		return
@@ -122,9 +151,19 @@ func autotest() -> void:
 	_poke(main.light.position)
 	await main.wait(1.6)
 	main.close_dialog()
+	var r0: Rect2 = tagline.get_rect()
 	HeartUI.record(main, "Hopeful")
 	if not HeartUI.answered_today(main):
 		push_error("AUTOTEST heart: answer not saved")
+	show_heart_line(HeartUI.reply_for(main, "Hopeful"))
+	await main.wait(1.2)
+	if tagline.get_rect() != r0:
+		push_error("AUTOTEST heart: tagline moved")
+	if tagline.text == normal_tagline:
+		push_error("AUTOTEST heart: tagline not replaced")
+	await main.wait(4.8)
+	if tagline.text != normal_tagline:
+		push_error("AUTOTEST heart: tagline not restored")
 	HeartUI.show_history(main)
 	await main.wait(0.3)
 	main.close_dialog()

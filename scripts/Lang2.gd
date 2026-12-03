@@ -1,5 +1,5 @@
 extends RefCounted
-## V2.0 UI text in Bangla and Banglish. Checked before Lang.gd. Key = English. Value = [Bangla, Banglish].
+## V2.x UI text in Bangla and Banglish. Checked before Lang.gd. Key = English. Value = [Bangla, Banglish].
 
 const S := {
 	"Al-Mulk": ["সূরা আল-মুলক", "Surah Al-Mulk"],
@@ -33,7 +33,6 @@ const S := {
 	"Nov": ["নভে", "Nov"],
 	"Ocean Waves": ["সমুদ্রের ঢেউ", "Shomudrer dheu"],
 	"Oct": ["অক্টো", "Oct"],
-	"One small note for your heart diary.": ["তোমার মনের ডায়েরির জন্য ছোট্ট একটা নোট।", "Tomar moner diary-r jonno chotto ekta note."],
 	"Peaceful": ["শান্তিময়", "Shantimoy"],
 	"Podcast": ["পডকাস্ট", "Podcast"],
 	"Quran": ["কুরআন", "Quran"],
@@ -49,6 +48,7 @@ const S := {
 	"Tap a sound to listen.": ["শুনতে একটা শব্দ ছুঁয়ে দাও।", "Shunte ekta shobdo chuye dao."],
 	"The Ant and the Grasshopper": ["পিঁপড়া আর ফড়িং", "Pipra ar Phoring"],
 	"The Three Quls": ["তিন কুল", "Tin Qul"],
+	"This track is not installed yet.": ["এই অডিওটা এখনো যোগ করা হয়নি।", "Ei audio ta ekhono jog kora hoyni."],
 	"Timer": ["টাইমার", "Timer"],
 	"Tired": ["ক্লান্ত", "Klanto"],
 	"Today": ["আজ", "Aj"],

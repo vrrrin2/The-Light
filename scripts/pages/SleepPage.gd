@@ -1,8 +1,9 @@
 extends Control
-## Sleep (V2.0): Natural Sound -> Bed Time Story -> Quran.
+## Sleep (V2.2): Natural Sound -> Bed Time Story -> Quran.
 ## Tap a card to listen. "Start Sleep" hides every menu so only the Light remains, softly dimmed,
 ## while the chosen audio continues. Timer: default 10 min, 2-20 min; at the end the audio fades
-## and the Light settles to sleep. Story/Quran MP3s are supplied by the player (see README).
+## and the Light settles to sleep. Story/Quran MP3s are supplied by the player (see the script summary).
+## The page ends with the control panel - there is no extra label or invisible node below it.
 
 const UI = preload("res://scripts/UI.gd")
 const SleepCard = preload("res://scripts/SleepCard.gd")
@@ -51,7 +52,6 @@ var vol_slider: HSlider
 var timer_label: Label
 var timer_slider: HSlider
 var start_btn: Button
-var wake_hint: Control
 var wake_btn: Button
 var cur_id: String = ""
 var cur_title: String = ""
@@ -158,12 +158,7 @@ func setup(m) -> void:
 	panel.add_child(start_btn)
 	start_btn.pressed.connect(_start_sleep)
 
-	# Active-sleep controls: a faint moon hint, and a small Wake button that only appears after a tap.
-	wake_hint = UI.icon("moon", 40, Color(0.75, 0.85, 1.0))
-	add_child(wake_hint)
-	UI.place(wake_hint, 0.5, 1.0, 0.5, 1.0, -20.0, -110.0, 20.0, -70.0)
-	wake_hint.modulate.a = 0.0
-	wake_hint.visible = false
+	# Active sleep: only a small Wake button, created hidden and shown after a tap.
 	wake_btn = main.pill(main.t("Wake"), 24, false)
 	add_child(wake_btn)
 	UI.place(wake_btn, 0.5, 1.0, 0.5, 1.0, -110.0, -130.0, 110.0, -56.0)
@@ -223,16 +218,8 @@ func _stream(c: int, d: Dictionary) -> AudioStream:
 			return q
 
 
-func _expected_file(c: int) -> String:
-	return "assets/audio/sleep/%s/" % ["nature", "stories", "quran"][clampi(c, 0, 2)]
-
-
 func _items(c: int) -> Array:
 	return [NATURAL, STORIES, QURAN][clampi(c, 0, 2)]
-
-
-func _title(_c: int, d: Dictionary) -> String:
-	return main.t(str(d["title"]))
 
 
 func _sub(c: int, d: Dictionary, avail: bool) -> String:
@@ -267,17 +254,12 @@ func _show_cat(i: int) -> void:
 		var d: Dictionary = it
 		var avail: bool = _available(cat, d)
 		var card: PanelContainer = SleepCard.new()
-		var ic: String = str(d.get("icon", icons[cat]))
-		card.call("build", _title(cat, d), _sub(cat, d, avail), ic, acc, avail)
+		card.call("build", main.t(str(d["title"])), _sub(cat, d, avail), str(d.get("icon", icons[cat])), acc, avail)
 		card.call("set_selected", str(d["id"]) == cur_id)
 		list.add_child(card)
 		cards[str(d["id"])] = card
 		var ci: int = cat
 		card.connect("pressed", func() -> void: _select(ci, d))
-	var pad := Control.new()
-	pad.custom_minimum_size = Vector2(0, 8)
-	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	list.add_child(pad)
 
 
 func _restyle_cards() -> void:
@@ -297,15 +279,15 @@ func _select(c: int, d: Dictionary) -> void:
 		_toggle_play()
 		return
 	if not _available(c, d):
-		main.toast_msg("%s  ·  %s%s.mp3" % [main.t("Not installed yet"), _expected_file(c), id], 3.6)
+		main.toast_msg(main.t("This track is not installed yet."), 2.6)
 		main.haptic_named("wrong")
 		return
 	var st: AudioStream = _stream(c, d)
 	if st == null:
-		main.toast_msg(main.t("Not installed yet"))
+		main.toast_msg(main.t("This track is not installed yet."), 2.6)
 		return
 	cur_id = id
-	cur_title = _title(c, d)
+	cur_title = main.t(str(d["title"]))
 	cur_stream = st
 	cur_loop = c == 0
 	main.profile["sleep_track"] = id
@@ -376,16 +358,14 @@ func _start_sleep() -> void:
 		_select(0, NATURAL[0])
 		if cur_stream == null:
 			return
-	elif not main.audio.sleep.playing or main.audio.sleep.stream_paused:
-		if main.audio.sleep.stream_paused:
-			main.audio.sleep_pause(false)
-		else:
-			_play_current()
+	elif main.audio.sleep.stream_paused:
+		main.audio.sleep_pause(false)
+	elif not main.audio.sleep.playing:
+		_play_current()
 	mode = "sleeping"
 	start_btn.disabled = true
 	total_s = float(clampi(int(round(timer_slider.value)), 2, 20)) * 60.0
 	left_s = total_s
-	setup_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tw := create_tween()
 	tw.tween_property(setup_root, "modulate:a", 0.0, 1.2).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func() -> void:
@@ -407,10 +387,6 @@ func _start_sleep() -> void:
 	main.light.set_base("love")
 	main.sky_intensity = 0.7
 	main.haptic(40, 0.4)
-	wake_hint.visible = true
-	var tw2 := create_tween()
-	tw2.tween_interval(2.5)
-	tw2.tween_property(wake_hint, "modulate:a", 0.2, 2.0)
 
 
 func _settle() -> void:
@@ -429,11 +405,8 @@ func _wake() -> void:
 	mode = "setup"
 	_switch_token += 1
 	wake_btn.visible = false
-	wake_hint.visible = false
-	wake_hint.modulate.a = 0.0
 	start_btn.disabled = false
 	setup_root.visible = true
-	setup_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	create_tween().tween_property(setup_root, "modulate:a", 1.0, 0.8)
 	main.light.go_to(_rest_pos)
 	main.light.stiffness = 16.0
@@ -541,6 +514,8 @@ func autotest() -> void:
 	_show_cat(2)
 	_select(2, QURAN[0])
 	_show_cat(0)
+	_select(0, NATURAL[0])
+	await main.wait(0.6)
 	timer_slider.value = 2.0
 	_start_sleep()
 	await main.wait(1.5)
