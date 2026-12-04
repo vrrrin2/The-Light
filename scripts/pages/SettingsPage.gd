@@ -1,5 +1,5 @@
 extends Control
-## Settings: you, your Light (name + style), language, feel, colour, Light Journal and About.
+## Settings: you, your Light (name + style), language, feel, colour, Light Journal, Reset Game and About.
 
 const UI = preload("res://scripts/UI.gd")
 
@@ -149,6 +149,18 @@ func setup(m) -> void:
 	else:
 		col.add_child(UI.label(main.t("Your calm days will appear here."), 21, UI.C_FAINT, HORIZONTAL_ALIGNMENT_LEFT))
 
+	_section(col, "Reset Game")
+	col.add_child(UI.label(main.t("Start again from the beginning. Your sounds, stories and Quran files stay."), 19, UI.C_FAINT, HORIZONTAL_ALIGNMENT_LEFT))
+	var rb: Button = main.pill(main.t("Reset Game"), 25, false)
+	var rose := Color(1.0, 0.72, 0.76)
+	rb.add_theme_stylebox_override("normal", UI.box(Color(rose.r, rose.g, rose.b, 0.05), Color(rose.r, rose.g, rose.b, 0.35), 40, 1, 22, 16))
+	rb.add_theme_stylebox_override("hover", UI.box(Color(rose.r, rose.g, rose.b, 0.09), Color(rose.r, rose.g, rose.b, 0.45), 40, 1, 22, 16))
+	rb.add_theme_stylebox_override("pressed", UI.box(Color(rose.r, rose.g, rose.b, 0.16), Color(rose.r, rose.g, rose.b, 0.6), 40, 1, 22, 16))
+	for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		rb.add_theme_color_override(cn, rose)
+	col.add_child(rb)
+	rb.pressed.connect(_ask_reset)
+
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 14)
 	col.add_child(gap)
@@ -195,6 +207,10 @@ func _toggle(col: VBoxContainer, key: String, text: String) -> void:
 		if on:
 			main.tap_feedback()
 	)
+
+
+func _ask_reset() -> void:
+	main.confirm(main.t("Reset The Light?"), main.t("This will remove your saved progress and preferences and return The Light to its initial state."), main.t("Reset Game"), main.t("Cancel"), Callable(main, "reset_game"))
 
 
 func _save_profile() -> void:
@@ -262,3 +278,13 @@ func autotest() -> void:
 	fire_edit.text = ""
 	_set_fire()
 	await main.wait(0.2)
+	_ask_reset()
+	await main.wait(0.2)
+	if not main.dialog_open():
+		push_error("AUTOTEST reset: confirmation missing")
+	main.close_dialog()
+	if str(main.profile.get("name", "")) == "":
+		push_error("AUTOTEST reset: cancel changed data")
+	main.reset_game()
+	if str(main.profile.get("name", "x")) != "" or main.page_name != "setup":
+		push_error("AUTOTEST reset: data not cleared")

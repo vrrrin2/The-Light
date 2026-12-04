@@ -1,8 +1,7 @@
 extends Control
-## Home (V2.2): the Light greets you by name and offers three calm paths.
+## Home (V2.3): the Light greets you by name and offers three calm paths.
 ## Small secondary controls sit together at the bottom: Sleep | Settings | Heart.
-## Your Heart never changes this layout: the daily question is a popup on the overlay layer,
-## and its reply temporarily reuses the EXISTING tagline Label below the greeting.
+## Your Heart is NOT shown here any more - it is a dedicated page opened before Home on a new day.
 
 const UI = preload("res://scripts/UI.gd")
 const Words = preload("res://scripts/Words.gd")
@@ -11,8 +10,6 @@ const HeartUI = preload("res://scripts/HeartUI.gd")
 var main
 var ui_nodes: Array = []
 var tagline: Label
-var normal_tagline: String = ""
-var _tag_tween: Tween = null
 
 
 func setup(m) -> void:
@@ -38,10 +35,9 @@ func setup(m) -> void:
 	var g: Label = UI.label("%s, %s" % [main.t(greet), main.player_name()], 34, UI.C_TEXT)
 	add_child(g)
 	UI.place(g, 0.0, 0.32, 1.0, 0.32, 40.0, -40.0, -40.0, 14.0)
-	normal_tagline = main.line(Words.WELCOME_BACK) if int(main.profile.get("visits", 0)) > 1 else main.t("{fire} is here with you.")
-	tagline = UI.label(normal_tagline, 23, UI.C_MUTED)
+	var line: String = main.line(Words.WELCOME_BACK) if int(main.profile.get("visits", 0)) > 1 else main.t("{fire} is here with you.")
+	tagline = UI.label(line, 23, UI.C_MUTED)
 	tagline.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	tagline.clip_text = true
 	add_child(tagline)
 	UI.place(tagline, 0.0, 0.32, 1.0, 0.32, 40.0, 16.0, -40.0, 86.0)
 
@@ -92,38 +88,11 @@ func setup(m) -> void:
 		add_child(bl)
 		UI.place(bl, 0.55, 1.0, 1.0, 1.0, 0.0, -108.0, -40.0, -64.0)
 
-	HeartUI.migrate(main)
-	if not HeartUI.answered_today(main):
-		get_tree().create_timer(1.3).timeout.connect(_ask_heart)
 
-
-func _ask_heart() -> void:
-	if is_inside_tree() and main.page == self and not main.dialog_open():
-		HeartUI.maybe_ask(main)
-
-
-## Shows a supportive line in the EXISTING tagline position for ~3.5 s, then restores the normal tagline.
-## Only text and opacity change - the Label keeps its anchors, offsets and size, so nothing moves.
-func show_heart_line(text: String) -> void:
-	if tagline == null or not is_instance_valid(tagline):
-		return
-	if _tag_tween != null and _tag_tween.is_valid():
-		_tag_tween.kill()
-	var heart_col: Color = Color(1.0, 0.86, 0.72)
-	_tag_tween = create_tween()
-	_tag_tween.tween_property(tagline, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
-	_tag_tween.tween_callback(func() -> void:
-		tagline.text = text
-		tagline.add_theme_color_override("font_color", heart_col)
-	)
-	_tag_tween.tween_property(tagline, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
-	_tag_tween.tween_interval(3.5)
-	_tag_tween.tween_property(tagline, "modulate:a", 0.0, 0.8).set_trans(Tween.TRANS_SINE)
-	_tag_tween.tween_callback(func() -> void:
-		tagline.text = normal_tagline
-		tagline.add_theme_color_override("font_color", UI.C_MUTED)
-	)
-	_tag_tween.tween_property(tagline, "modulate:a", 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+## If the app stays open past midnight, the next return shows Your Heart first.
+func on_app_resume() -> void:
+	if is_inside_tree() and main.page == self and not main.dialog_open() and main.entry_page() == "heart":
+		main.go("heart")
 
 
 func _input(event: InputEvent) -> void:
@@ -149,21 +118,7 @@ func on_back() -> bool:
 
 func autotest() -> void:
 	_poke(main.light.position)
-	await main.wait(1.6)
-	main.close_dialog()
-	var r0: Rect2 = tagline.get_rect()
-	HeartUI.record(main, "Hopeful")
-	if not HeartUI.answered_today(main):
-		push_error("AUTOTEST heart: answer not saved")
-	show_heart_line(HeartUI.reply_for(main, "Hopeful"))
-	await main.wait(1.2)
-	if tagline.get_rect() != r0:
-		push_error("AUTOTEST heart: tagline moved")
-	if tagline.text == normal_tagline:
-		push_error("AUTOTEST heart: tagline not replaced")
-	await main.wait(4.8)
-	if tagline.text != normal_tagline:
-		push_error("AUTOTEST heart: tagline not restored")
+	await main.wait(0.4)
 	HeartUI.show_history(main)
 	await main.wait(0.3)
 	main.close_dialog()

@@ -9,10 +9,11 @@ const AudioScript = preload("res://scripts/Audio.gd")
 const RippleScript = preload("res://scripts/Ripple.gd")
 const Lang = preload("res://scripts/Lang.gd")
 const Lang2 = preload("res://scripts/Lang2.gd")
+const Lang3 = preload("res://scripts/Lang3.gd")
 const HeartUI = preload("res://scripts/HeartUI.gd")
 const Words = preload("res://scripts/Words.gd")
 
-const VERSION := "2.2.0"
+const VERSION := "2.3.0"
 const SAVE_PATH := "user://the_light_save.json"
 const CONFIG_SCRIPT := "res://scripts/Config.gd"
 const DEFAULT_NAME := "Light"
@@ -30,6 +31,7 @@ const PAGES := {
 	"talk": preload("res://scripts/pages/TalkPage.gd"),
 	"quiet": preload("res://scripts/pages/QuietPage.gd"),
 	"sleep": preload("res://scripts/pages/SleepPage.gd"),
+	"heart": preload("res://scripts/pages/HeartPage.gd"),
 	"settings": preload("res://scripts/pages/SettingsPage.gd"),
 }
 
@@ -61,6 +63,7 @@ var page = null
 var page_name: String = ""
 var dialog: Control = null
 var db_url: String = ""
+var _defaults: Dictionary = {}
 
 var is_web: bool = false
 var is_android: bool = false
@@ -94,6 +97,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_tree().set_auto_accept_quit(false)
 	randomize()
+	_defaults = profile.duplicate(true)
 	load_profile()
 	_load_config()
 	_apply_font()
@@ -209,7 +213,10 @@ func lang() -> String:
 func t(key: String) -> String:
 	var s: String = key
 	var l: String = lang()
-	if l != "en" and Lang2.S.has(key):
+	if l != "en" and Lang3.S.has(key):
+		var arr3: Array = Lang3.S[key]
+		s = str(arr3[0]) if l == "bn" else str(arr3[1])
+	elif l != "en" and Lang2.S.has(key):
 		var arr2: Array = Lang2.S[key]
 		s = str(arr2[0]) if l == "bn" else str(arr2[1])
 	elif l != "en" and Lang.S.has(key):
@@ -550,7 +557,7 @@ func _intro() -> void:
 	if str(profile.get("name", "")) == "" or str(profile.get("fire", "")) == "":
 		go("setup")
 	else:
-		go("home")
+		go(entry_page())
 
 
 # ------------------------------------------------------------------ back + close + app life
@@ -1139,21 +1146,30 @@ func save_card(text: String) -> void:
 
 # ------------------------------------------------------------------ shake: a steady line for shaky moments
 func _shake_tick(delta: float) -> void:
+	# V2.3: intentional shakes only. Needs 4 strong jolts within 1 s; cooldown afterwards; My Light only.
 	_shake_cool = maxf(0.0, _shake_cool - delta)
-	if page_name != "home" and page_name != "mylight" and page_name != "interact":
+	if (page_name != "mylight" and page_name != "interact") or dialog != null:
+		_shake_hits.clear()
 		return
 	var a: Vector3 = Input.get_accelerometer()
 	if a == Vector3.ZERO:
 		return
-	var jerk: float = (a - _acc_prev).length()
-	_acc_prev = a
 	var tn: float = now_s()
-	if jerk > 14.0:
-		_shake_hits.append(tn)
-	while _shake_hits.size() > 0 and tn - float(_shake_hits[0]) > 0.9:
-		_shake_hits.remove_at(0)
-	if _shake_hits.size() >= 4 and _shake_cool <= 0.0 and dialog == null:
+	var dev: float = absf(a.length() - 9.81)
+	var jerk: float = (a - _acc_prev).length()
+	var first: bool = _acc_prev == Vector3.ZERO
+	_acc_prev = a
+	if first or _shake_cool > 0.0:
 		_shake_hits.clear()
+		return
+	if dev > 9.0 or jerk > 18.0:
+		if _shake_hits.is_empty() or tn - float(_shake_hits[_shake_hits.size() - 1]) > 0.09:
+			_shake_hits.append(tn)
+	while _shake_hits.size() > 0 and tn - float(_shake_hits[0]) > 1.0:
+		_shake_hits.remove_at(0)
+	if _shake_hits.size() >= 4:
+		_shake_hits.clear()
+		_shake_cool = 2.0
 		shake_moment()
 
 
@@ -1168,17 +1184,80 @@ func _next_shake_line() -> String:
 
 
 func shake_moment() -> void:
-	_shake_cool = 10.0
-	light.shake(1.3)
-	light.set_expr("dizzy", 1.8)
+	# V2.3: no popup. My Light reuses its own instruction line; Play only wobbles the Light.
+	if page == null or not is_instance_valid(page):
+		return
+	var accepted: bool = false
+	if page.has_method("on_shake"):
+		accepted = bool(page.call("on_shake"))
+	elif page_name == "interact":
+		accepted = true
+	if not accepted:
+		return
+	_shake_cool = 6.0
+	light.shake(1.1)
+	light.set_expr("dizzy", 1.4)
 	haptic_named("shake")
-	audio.fx("whoosh", -6.0, 0.9)
-	await get_tree().create_timer(1.8).timeout
-	light.set_expr("encouraged", 3.0)
-	light.pulse(0.6)
-	audio.fx("coo", -6.0)
-	haptic(60, 0.5)
-	float_msg(_next_shake_line(), 6.0)
+	audio.fx("whoosh", -8.0, 0.9)
+	get_tree().create_timer(1.4).timeout.connect(_shake_settle)
+
+
+func _shake_settle() -> void:
+	if light == null:
+		return
+	light.set_expr("encouraged", 2.4)
+	light.pulse(0.4)
+	audio.fx("coo", -8.0)
+	haptic(50, 0.45)
+
+
+# ------------------------------------------------------------------ V2.3: daily heart routing + reset
+## Home on normal days; the dedicated Your Heart page on the first opening of a new day.
+func entry_page() -> String:
+	HeartUI.migrate(self)
+	if HeartUI.answered_today(self) or str(get_meta("heart_asked_day", "")) == today():
+		return "home"
+	return "heart"
+
+
+## Settings -> Reset Game (after confirmation). Clears ONLY local profile data; never touches
+## bundled assets, user MP3 files, project files or cloud ratings.
+func reset_game() -> void:
+	close_dialog()
+	if audio != null:
+		audio.sleep_stop(0.0)
+		audio.muted_all = 0.0
+	var fresh: Dictionary = _defaults.duplicate(true) if not _defaults.is_empty() else {}
+	if fresh.is_empty():
+		for k in profile.keys():
+			var v = profile[k]
+			if v is Dictionary:
+				fresh[k] = {}
+			elif v is Array:
+				fresh[k] = []
+			elif v is bool:
+				fresh[k] = true
+			elif v is int or v is float:
+				fresh[k] = 0
+			else:
+				fresh[k] = ""
+	profile = fresh
+	profile["visits"] = 1
+	for mk in ["heart_asked_day", "shake_last"]:
+		if has_meta(mk):
+			remove_meta(mk)
+	_shake_bag.clear()
+	_shake_hits.clear()
+	save_profile()
+	apply_settings()
+	light.asleep_amt = 0.0
+	light.warmth = 0.0
+	light.target_brightness = 1.0
+	sky_hope_target = 0.0
+	sky_calm_target = 0.0
+	sky_intensity = 1.0
+	go("setup")
+	toast_msg(t("The Light has been reset."), 2.4)
 
 
 # ------------------------------------------------------------------ web bridge
@@ -1247,7 +1326,7 @@ func _run_autotest() -> void:
 	print("AUTOTEST start")
 	step("boot")
 	await wait(0.3)
-	for n in ["setup", "home", "keep", "mylight", "interact", "breathe", "talk", "quiet", "sleep", "settings"]:
+	for n in ["setup", "home", "keep", "mylight", "interact", "breathe", "talk", "quiet", "sleep", "heart", "settings"]:
 		step(n)
 		go(n)
 		await wait(0.6)
@@ -1274,7 +1353,7 @@ func _run_autotest() -> void:
 	await wait(0.3)
 	close_dialog()
 	step("shake")
-	go("home")
+	go("mylight")
 	await wait(0.3)
 	shake_moment()
 	await wait(2.2)

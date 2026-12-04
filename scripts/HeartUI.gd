@@ -1,7 +1,6 @@
 extends RefCounted
-## Your Heart (V2.2): one centred popup on the first opening of each local day, and a simple diary.
-## The popup lives on the overlay layer, so the Home page underneath never moves or resizes.
-## After an answer, the supportive line is shown in the EXISTING Home tagline (see HomePage.show_heart_line).
+## Your Heart (V2.3): data, supportive taglines and the history list.
+## The daily question itself is a dedicated page (scripts/pages/HeartPage.gd) - never an overlay on Home.
 ## Data: profile["heart_log"] = [{"date": "YYYY-MM-DD", "state": "Peaceful"}, ...] newest first.
 
 const UI = preload("res://scripts/UI.gd")
@@ -17,13 +16,38 @@ const COLORS := {
 }
 const EXPR := {"Peaceful": "calm", "Good": "happy", "Hopeful": "encouraged", "Tired": "sleepy", "Low": "love", "Heavy": "love"}
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-const REPLY := {
-	"Peaceful": {"en": "Keep this calm close today.", "bn": "আজ এই শান্তিটা কাছে রেখো।", "bl": "Aj ei shanti ta kache rekho."},
-	"Good": {"en": "That makes your Light glow brighter.", "bn": "এতে তোমার আলো আরও উজ্জ্বল হলো।", "bl": "Ete tomar alo aro ujjol holo."},
-	"Hopeful": {"en": "Hold on to that hope. It is light.", "bn": "আশাটা ধরে রাখো। ওটাই আলো।", "bl": "Asha ta dhore rakho. Otai alo."},
-	"Tired": {"en": "Rest is allowed. Go gently today.", "bn": "বিশ্রাম নেওয়া যায়। আজ ধীরে চলো।", "bl": "Bishram neowa jay. Aj dhire cholo."},
-	"Low": {"en": "Take today gently. Your Light is with you.", "bn": "আজ নিজের সাথে কোমল থেকো। তোমার আলো পাশে আছে।", "bl": "Aj nijer shathe komol theko. Tomar alo pashe ache."},
-	"Heavy": {"en": "You don't carry it alone. Your Light is here.", "bn": "একা বইতে হবে না। তোমার আলো পাশে আছে।", "bl": "Eka boite hobe na. Tomar alo pashe ache."},
+
+const TAGLINES := {
+	"Peaceful": {
+		"en": ["Keep this calm close today.", "Peace looks beautiful on you.", "Carry this quiet light with you.", "Let today stay soft and steady."],
+		"bn": ["আজ এই শান্তিটা কাছে রেখো।", "শান্তিতে তোমাকে সুন্দর লাগে।", "এই নীরব আলোটা সাথে রাখো।", "আজকের দিনটা নরম আর স্থির থাকুক।"],
+		"bl": ["Aj ei shanti ta kache rekho.", "Shantite tomake shundor lage.", "Ei nirob alo ta shathe rakho.", "Ajker din ta norom ar sthir thakuk."],
+	},
+	"Good": {
+		"en": ["That makes your Light glow brighter.", "Hold on to this good feeling.", "Your joy is a light for today.", "Let this goodness grow gently."],
+		"bn": ["এতে তোমার আলো আরও উজ্জ্বল হলো।", "এই ভালো লাগাটা ধরে রাখো।", "তোমার আনন্দই আজকের আলো।", "এই ভালোটুকু ধীরে ধীরে বাড়ুক।"],
+		"bl": ["Ete tomar alo aro ujjol holo.", "Ei bhalo laga ta dhore rakho.", "Tomar anondoi ajker alo.", "Ei bhalotuku dhire dhire baruk."],
+	},
+	"Hopeful": {
+		"en": ["Hold on to that hope. It is light.", "Hope is the first light of morning.", "Small hopes grow into bright days.", "Keep walking toward your light."],
+		"bn": ["আশাটা ধরে রাখো। ওটাই আলো।", "আশা হলো ভোরের প্রথম আলো।", "ছোট্ট আশা থেকেই উজ্জ্বল দিন আসে।", "তোমার আলোর দিকে হাঁটতে থাকো।"],
+		"bl": ["Asha ta dhore rakho. Otai alo.", "Asha holo bhorer prothom alo.", "Chotto asha thekei ujjol din ashe.", "Tomar alor dike hatte thako."],
+	},
+	"Tired": {
+		"en": ["Rest is allowed. Go gently today.", "Even the sun rests each night.", "Slow is still moving forward.", "Be soft with yourself today."],
+		"bn": ["বিশ্রাম নেওয়া যায়। আজ ধীরে চলো।", "সূর্যও প্রতি রাতে বিশ্রাম নেয়।", "ধীরে চলাও এগিয়ে চলা।", "আজ নিজের সাথে নরম থেকো।"],
+		"bl": ["Bishram neowa jay. Aj dhire cholo.", "Shurjo-o proti raate bishram ney.", "Dhire cholao egiye chola.", "Aj nijer shathe norom theko."],
+	},
+	"Low": {
+		"en": ["Take today gently. Your Light is with you.", "Low days pass. You are not alone.", "One small breath at a time.", "Even a small light changes a dark room."],
+		"bn": ["আজ নিজের সাথে কোমল থেকো। তোমার আলো পাশে আছে।", "মন খারাপের দিনও কেটে যায়। তুমি একা নও।", "একটু একটু করে শ্বাস নাও।", "ছোট্ট আলোও অন্ধকার ঘর বদলে দেয়।"],
+		"bl": ["Aj nijer shathe komol theko. Tomar alo pashe ache.", "Mon kharaper din-o kete jay. Tumi eka nao.", "Ektu ektu kore shash nao.", "Chotto alo-o ondhokar ghor bodle dey."],
+	},
+	"Heavy": {
+		"en": ["You don't carry it alone. Your Light is here.", "Set some of it down. Breathe.", "Heavy hearts still hold light.", "Let today be lighter, one step at a time."],
+		"bn": ["একা বইতে হবে না। তোমার আলো পাশে আছে।", "কিছুটা নামিয়ে রাখো। শ্বাস নাও।", "ভারী মনেও আলো থাকে।", "একটা একটা পা ফেলে আজকের দিনটা হালকা হোক।"],
+		"bl": ["Eka boite hobe na. Tomar alo pashe ache.", "Kichuta namiye rakho. Shash nao.", "Bhari mone-o alo thake.", "Ekta ekta pa fele ajker din ta halka hok."],
+	},
 }
 
 
@@ -80,15 +104,15 @@ static func answered_today(m) -> bool:
 	return false
 
 
-## Shows the daily question at most once per app session per day, and never after it was answered.
+## Kept for compatibility: opens the dedicated Your Heart page.
 static func maybe_ask(m) -> void:
-	migrate(m)
-	if answered_today(m) or m.dialog_open():
-		return
-	if str(m.get_meta("heart_asked_day", "")) == m.today():
-		return
-	m.set_meta("heart_asked_day", m.today())
-	ask(m)
+	if not answered_today(m):
+		ask(m)
+
+
+static func ask(m) -> void:
+	m.close_dialog()
+	m.go("heart")
 
 
 static func record(m, state: String) -> void:
@@ -106,117 +130,21 @@ static func record(m, state: String) -> void:
 	m.journal_add("heart", 1.0)
 
 
+## One random supportive line for the chosen state, never the same line twice in a row.
+static func pick_tagline(m, state: String) -> String:
+	var pool: Dictionary = TAGLINES.get(state, TAGLINES["Low"])
+	var arr: Array = pool.get(m.lang(), pool["en"])
+	var last: String = str(m.profile.get("heart_last_line", ""))
+	var idx: int = randi() % arr.size()
+	if arr.size() > 1 and "%s:%d" % [state, idx] == last:
+		idx = (idx + 1 + randi() % (arr.size() - 1)) % arr.size()
+	m.profile["heart_last_line"] = "%s:%d" % [state, idx]
+	m.save_profile()
+	return str(arr[idx]).replace("{name}", m.player_name())
+
+
 static func reply_for(m, state: String) -> String:
-	var r: Dictionary = REPLY.get(state, REPLY["Low"])
-	return str(r.get(m.lang(), r["en"])).replace("{name}", m.player_name())
-
-
-static func _answer_box(col: Color, alpha: float) -> StyleBoxFlat:
-	return UI.box(Color(col.r, col.g, col.b, alpha), Color(col.r, col.g, col.b, 0.36), 34, 1, 16, 14)
-
-
-## The daily question: one compact, centred, rounded popup above the unchanged Home page.
-static func ask(m) -> void:
-	m.close_dialog()
-	var root := Control.new()
-	root.mouse_filter = Control.MOUSE_FILTER_STOP
-	m.overlay.add_child(root)
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.03, 0.45)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	root.add_child(dim)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var card := PanelContainer.new()
-	var w: float = minf(620.0, m.vs().x - 64.0)
-	card.custom_minimum_size = Vector2(w, 0)
-	var sb: StyleBoxFlat = UI.box(Color(0.07, 0.11, 0.21, 0.96), Color(0.55, 0.85, 1.0, 0.24), 40, 1, 32, 30)
-	sb.shadow_color = Color(0.35, 0.62, 1.0, 0.18)
-	sb.shadow_size = 24
-	card.add_theme_stylebox_override("panel", sb)
-	center.add_child(card)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 18)
-	card.add_child(box)
-	var ic: Control = UI.icon("heart", 54, Color(1.0, 0.70, 0.78))
-	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(ic)
-	box.add_child(UI.label(m.t("How are you feeling today, {name}?"), 29, UI.C_TEXT))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	box.add_child(grid)
-	for st in STATES:
-		var state: String = st
-		var col: Color = COLORS[state]
-		var b := Button.new()
-		b.text = m.t(state)
-		b.focus_mode = Control.FOCUS_NONE
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 74)
-		b.add_theme_font_size_override("font_size", 25)
-		b.add_theme_stylebox_override("normal", _answer_box(col, 0.07))
-		b.add_theme_stylebox_override("hover", _answer_box(col, 0.11))
-		b.add_theme_stylebox_override("pressed", _answer_box(col, 0.22))
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		for cn in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			b.add_theme_color_override(cn, col.lerp(Color(1, 1, 1), 0.55))
-		grid.add_child(b)
-		b.pressed.connect(func() -> void: _answer(m, root, card, state))
-	var later := Button.new()
-	later.text = m.t("Not now")
-	later.flat = true
-	later.focus_mode = Control.FOCUS_NONE
-	later.add_theme_font_size_override("font_size", 21)
-	for cn2 in ["font_color", "font_hover_color", "font_pressed_color"]:
-		later.add_theme_color_override(cn2, UI.C_FAINT)
-	box.add_child(later)
-	later.pressed.connect(func() -> void: _close(m, root, card))
-	m.dialog = root
-	root.modulate.a = 0.0
-	card.pivot_offset = Vector2(w * 0.5, 260.0)
-	card.scale = Vector2(0.96, 0.96)
-	var tw: Tween = m.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(root, "modulate:a", 1.0, 0.45).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(card, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	m.light.set_expr("curious", 2.0)
-
-
-static func _close(m, root: Control, card: Control) -> void:
-	if m.dialog == root:
-		m.dialog = null
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for c in root.get_children():
-		if c is Control:
-			(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tw: Tween = m.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(root, "modulate:a", 0.0, 0.35).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(card, "scale", Vector2(0.97, 0.97), 0.35)
-	tw.chain().tween_callback(root.queue_free)
-
-
-static func _answer(m, root: Control, card: Control, state: String) -> void:
-	if root.has_meta("done"):
-		return
-	root.set_meta("done", true)
-	record(m, state)
-	m.light.set_expr(str(EXPR[state]), 2.6)
-	m.light.pulse(0.4)
-	m.audio.fx("coo", -8.0)
-	m.haptic_named("happy")
-	_close(m, root, card)
-	var line: String = reply_for(m, state)
-	var pg = m.page
-	if pg != null and is_instance_valid(pg) and pg.has_method("show_heart_line"):
-		pg.call("show_heart_line", line)
+	return pick_tagline(m, state)
 
 
 static func fmt_date(m, d: String) -> String:
